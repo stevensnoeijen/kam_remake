@@ -1,14 +1,14 @@
 #!/bin/sh
 # Fail if the commits in <base>..<head> add original Knights and Merchants game assets.
 # Usage: check-assets.sh <base> [head]
-# Only added files are checked: the Remake's own .wav/.dat files are already tracked.
+# Only added files are checked, so files which are already tracked don't fail the check.
 set -eu
 base=${1:?usage: check-assets.sh <base> [head]}
 head=${2:-HEAD}
 
 assets='\.(rxx?|bbm|lbm)$|^data/sfx/|^data/.*\.(dat|wav)$|^Sounds/.*\.wav$|^Music/'
-# The Remake's own files under data/ which match the patterns above
-own='^data/defines/(interp|mapelem)\.dat$'
+# The Remake's own file under data/ which matches the patterns above
+own='^data/defines/interp\.dat$'
 
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
