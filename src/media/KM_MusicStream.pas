@@ -330,6 +330,11 @@ begin
   fChannels := channels;
   fRate := rate;
   fBits := 16;
+
+  // All buffers queued on an OpenAL source must share one format, so keep it for the whole file.
+  // mpg123 converts to it if the channels or rate change mid-file (MPG123_NEW_FORMAT)
+  mpg123_format_none(fHandle);
+  mpg123_format(fHandle, rate, channels, MPG123_ENC_SIGNED_16); // MPG123_MONO = 1, MPG123_STEREO = 2
 end;
 
 
@@ -673,6 +678,7 @@ begin
 
   if fState <> ssPlaying then Exit;
 
+  processed := 0;
   alGetSourcei(fSource, AL_BUFFERS_PROCESSED, @processed);
   while processed > 0 do
   begin
@@ -705,7 +711,16 @@ begin
     fLock.Enter;
     try
       if not Terminated and (alcGetCurrentContext() <> nil) then
+      try
         Update;
+      except
+        // An unhandled exception would end the thread and music would die silently
+        on E: Exception do
+        begin
+          gLog.AddTime('Music: streaming error: ' + E.Message);
+          CloseStream;
+        end;
+      end;
     finally
       fLock.Leave;
     end;

@@ -51,6 +51,7 @@ type
     {$IFDEF USEBASS} fBassStream, fBassOtherStream: Cardinal; {$ENDIF}
     {$IFDEF USELIBZPLAY} ZPlayer, ZPlayerOther: ZPlay; {$ENDIF} //I dislike that it's not TZPlay... Guess they don't know Delphi conventions.
     {$IFDEF USE_OPENAL_MUSIC} fMusicStream, fOtherStream: TKMMusicStream; {$ENDIF}
+    fFailedInRow: Integer; //Tracks that failed to open since the last successful one (OpenAL only)
     fFadeState: TKMFadeState;
     fFadeStarted: Cardinal;
     fFadeTime: Integer;
@@ -229,7 +230,12 @@ begin
   if errorCode <> BASS_OK then Exit; //Error
   {$ENDIF}
   {$IFDEF USE_OPENAL_MUSIC}
-  if not fMusicStream.Play(FileName, fVolume) then Exit; //File failed to load
+  if not fMusicStream.Play(FileName, fVolume) then
+  begin
+    Inc(fFailedInRow);
+    Exit; //File failed to load
+  end;
+  fFailedInRow := 0;
   {$ENDIF}
 
   SetVolume(fVolume); //Need to reset music volume after starting playback
@@ -433,9 +439,11 @@ begin
   if fCount = 0 then Exit; //no music files found
   if fFadeState <> fsNone then Exit;
 
-  //Set next index, looped or random
-  fIndex := (fIndex + 1) mod fCount;
-  PlayFile(fTracks[fTrackOrder[fIndex]]);
+  //Set next index, looped or random. Skip over tracks which fail to open
+  repeat
+    fIndex := (fIndex + 1) mod fCount;
+    PlayFile(fTracks[fTrackOrder[fIndex]]);
+  until (fFailedInRow = 0) or (fFailedInRow >= fCount);
 end;
 
 
@@ -445,8 +453,10 @@ begin
   if fCount = 0 then Exit; //no music files found
   if fFadeState <> fsNone then Exit;
 
-  fIndex := (fIndex + fCount - 1) mod fCount;
-  PlayFile(fTracks[fTrackOrder[fIndex]]);
+  repeat
+    fIndex := (fIndex + fCount - 1) mod fCount;
+    PlayFile(fTracks[fTrackOrder[fIndex]]);
+  until (fFailedInRow = 0) or (fFailedInRow >= fCount);
 end;
 
 
@@ -467,6 +477,7 @@ begin
             {$ENDIF}
             {$IFDEF USE_OPENAL_MUSIC}
             and fMusicStream.IsStopped
+            and ((fCount = 0) or (fFailedInRow < fCount)) //Don't retry forever if no track can be opened
             {$ENDIF}
             ;
 end;
@@ -499,7 +510,10 @@ begin
   if (Self = nil) or not fIsInitialized then Exit;
   {$IFDEF USELIBZPLAY} ZPlayer.StopPlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelStop(fBassStream); {$ENDIF}
-  {$IFDEF USE_OPENAL_MUSIC} fMusicStream.Stop; {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  fMusicStream.Stop;
+  fOtherStream.Stop;
+  {$ENDIF}
   fIndex := -1;
 end;
 

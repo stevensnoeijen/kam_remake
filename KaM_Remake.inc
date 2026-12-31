@@ -72,7 +72,7 @@
 {$ENDIF}
 
 // Play music through OpenAL (libvorbisfile and libmpg123) instead of the Windows-only BASS
-// Always used on Linux and Android, can be enabled on Windows too
+// Always used on Linux and Android. Can be enabled on Windows too, but only with FPC (needs DynLibs and CTypes)
 {.$DEFINE USE_OPENAL_MUSIC}
 {$IFDEF UNIX} {$DEFINE USE_OPENAL_MUSIC} {$ENDIF}
 
