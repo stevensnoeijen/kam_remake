@@ -311,7 +311,12 @@ begin
   g_return_if_fail (GTK_IS_GL_AREA(obj),'');
 
   gl_area := GTK_GL_AREA(obj);
-  gdk_gl_context_unref(gl_area^.glcontext);
+  // GTK can emit destroy more than once, avoid double free
+  if gl_area^.glcontext <> nil then
+  begin
+    gdk_gl_context_unref(gl_area^.glcontext);
+    gl_area^.glcontext := nil;
+  end;
 
   if Assigned(GTK_OBJECT_CLASS(parent_class)^.destroy) then
     GTK_OBJECT_CLASS(parent_class)^.destroy(obj);

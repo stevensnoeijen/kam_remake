@@ -203,6 +203,8 @@ procedure TKMMenuCampaign.UpdateDifficultyLevel;
 var
   MD: TKMMissionDifficulty;
   availableDifficultyLevels: TKMMissionDifficultySet;
+  prevDifficulty: TKMMissionDifficulty;
+  defaultDifficulty: TKMMissionDifficulty;
 begin
   DropBox_Difficulty.Clear;
 
@@ -211,12 +213,12 @@ begin
   begin
     availableDifficultyLevels := fCampaign.Spec.MapsInfo[fMapIndex].TxtInfo.DifficultyLevels;
 
-    var prevDifficulty := mdNone;
+    prevDifficulty := mdNone;
     if gGameSettings.CampaignLastDifficulty in availableDifficultyLevels then
       prevDifficulty := gGameSettings.CampaignLastDifficulty;
 
     // Set BestCompleteDifficulty as default
-    var defaultDifficulty := mdNormal;
+    defaultDifficulty := mdNormal;
     if fCampaign.SavedData.MapsProgressData[fMapIndex].Completed then
       defaultDifficulty := fCampaign.SavedData.MapsProgressData[fMapIndex].BestCompletedDifficulty
     else

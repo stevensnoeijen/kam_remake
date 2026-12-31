@@ -402,7 +402,7 @@ type
 implementation
 uses
   Math,
-  System.NetEncoding,
+  {$IFDEF WDC} System.NetEncoding, {$ENDIF}
   {$IFDEF FPC} zstream, {$ENDIF}
   {$IFDEF WDC} ZLib, {$ENDIF}
   KM_CommonUtils, KM_Defaults;
@@ -582,8 +582,10 @@ end;
 
 
 function TKMemoryStream.ToBase64: String;
+{$IFDEF WDC}
 var
   Encoding: TBase64Encoding;
+{$ENDIF}
 begin
   Result := '';
   {$IFDEF WDC}

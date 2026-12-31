@@ -137,6 +137,8 @@ end;
 
 { TKMMain }
 constructor TKMMain.Create;
+var
+  perfLogWasCollapsed: Boolean;
 begin
   inherited;
 
@@ -158,7 +160,7 @@ begin
   gPerfLogs.ShowForm(fFormMain.cpPerfLogs);
   gPerfLogs.OnFormChanged := fFormMain.OtherFormChanged;
 
-  var perfLogWasCollapsed := fFormMain.cpPerfLogs.Collapsed;
+  perfLogWasCollapsed := fFormMain.cpPerfLogs.Collapsed;
   fFormMain.DevSettings.SkipSave := True; // Skip save
   fFormMain.cpPerfLogs.Collapsed := False; //We can set TCategoryPanel height only when Collapsed set to False
   fFormMain.cpPerfLogs.Height := gPerfLogs.FormHeight;
@@ -175,7 +177,9 @@ begin
   // FormLoading is owned by the Application
   // If exception occurs and gMain is freed, make sure to remove fsStayOnTop from FormLoading,
   // so that madExcept dialogs (main and its child SendBugReport) are not overlapped by it
-  fFormLoading.FormStyle := fsNormal;
+  // Is nil if the constructor failed before creating it
+  if fFormLoading <> nil then
+    fFormLoading.FormStyle := fsNormal;
 
   {$IFDEF DBG_PERFLOG}gPerfLogs.Free;{$ENDIF}
 
@@ -212,16 +216,17 @@ end;
 
 
 // Assertion error handler
-procedure CustomAssertErrorHandler(const Message, Filename: string; LineNumber: Integer; ErrorAddr: Pointer);
+// FPC and Delphi declare TAssertErrorProc with different string types
+procedure CustomAssertErrorHandler(const Message, Filename: {$IFDEF FPC}ShortString{$ELSE}string{$ENDIF}; LineNumber: Integer; ErrorAddr: Pointer);
 var
   fileNameOnly: string;
 begin
   // Show only filename in the error message
-  fileNameOnly := ExtractFileName(Filename);
+  fileNameOnly := ExtractFileName(string(Filename));
 
   if Message <> '' then
     raise EAssertionFailed.CreateFmt(SAssertError,
-      [Message, fileNameOnly, LineNumber]) at ErrorAddr
+      [string(Message), fileNameOnly, LineNumber]) at ErrorAddr
   else
     raise EAssertionFailed.CreateFmt(SAssertError,
       [SAssertionFailed, fileNameOnly, LineNumber]) at ErrorAddr;
@@ -571,6 +576,11 @@ procedure TKMMain.DoIdle(Sender: TObject; var Done: Boolean);
 const
   MAX_TIME_BETWEEN_RENDERS = 1000; //Render at least 1 FPS
   UI_UPDATE_INTERVAL = 100;
+var
+  timeSinceTick: Cardinal;
+  timeSinceUpdateUI: Cardinal;
+  renderInterval: Cardinal;
+  timeSinceRender: Cardinal;
 begin
   Done := False; //Repeats OnIdle asap without performing Form-specific idle code
 
@@ -589,7 +599,7 @@ begin
   Set8087CW($133F);
 
   //Priority 1. Do we need to tick?
-  var timeSinceTick := TimeSince(fTickSchedule);
+  timeSinceTick := TimeSince(fTickSchedule);
   if (timeSinceTick >= fGameTickInterval) and not ForcedRenderRequired then
   begin
     gGameApp.DoGameTick;
@@ -598,17 +608,17 @@ begin
   else
   begin
     //Priority 2. UI update and render
-    var timeSinceUpdateUI := TimeSince(fUpdateStateSchedule);
+    timeSinceUpdateUI := TimeSince(fUpdateStateSchedule);
     if timeSinceUpdateUI >= UI_UPDATE_INTERVAL then
     begin
       gGameApp.UpdateState;
       fUpdateStateSchedule := CalculateSchedule(fUpdateStateSchedule, timeSinceUpdateUI, UI_UPDATE_INTERVAL);
     end;
 
-    var renderInterval := GetRenderInterval;
+    renderInterval := GetRenderInterval;
     if renderInterval > 0 then
     begin
-      var timeSinceRender := TimeSince(fRenderSchedule);
+      timeSinceRender := TimeSince(fRenderSchedule);
       if timeSinceRender >= renderInterval then
       begin
         DoRender;

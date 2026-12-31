@@ -383,8 +383,10 @@ end;
 
 
 procedure TKMMapInfo.AddGoal(aGoalType: TKMGoalType; aPlayer: TKMHandID; aCondition: TKMGoalCondition; aStatus: TKMGoalStatus; aPlayerIndex: TKMHandID);
+var
+  newGoal: TKMMapGoalInfo;
 begin
-  var newGoal := default(TKMMapGoalInfo);
+  newGoal := default(TKMMapGoalInfo);
   newGoal.Cond := aCondition;
   newGoal.Play := aPlayerIndex;
   newGoal.Stat := aStatus;

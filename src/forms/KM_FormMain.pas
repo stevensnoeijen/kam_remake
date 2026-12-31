@@ -7,7 +7,7 @@ uses
   KM_RenderControl, KM_CommonTypes,
   KM_WindowParams, KM_SettingsDev, KM_GameTypes,
   KM_Defaults, KM_ResExporter,
-  {$IFDEF FPC} LResources, Spin, {$ENDIF}
+  {$IFDEF FPC} LResources, Spin, KM_CategoryPanels, {$ENDIF}
   {$IFNDEF FPC} Vcl.Samples.Spin, {$ENDIF}  // For some unknown reason Delphi auto add Vcl.Samples.Spin when use {$IFDEF WDC}
   {$IFDEF MSWindows} KM_VclMenuHint, ShellAPI, Windows, Messages; {$ENDIF}
   {$IFDEF Unix} LCLIntf, LCLType; {$ENDIF}
@@ -108,7 +108,6 @@ type
     chkShowSoil: TCheckBox;
     chkShowFlatArea: TCheckBox;
     chkShowEyeRoutes: TCheckBox;
-    {$IFDEF WDC}
     mainGroup: TCategoryPanelGroup;
     cpGameControls: TCategoryPanel;
     cpDebugRender: TCategoryPanel;
@@ -185,15 +184,6 @@ type
     tbWaterLight: TTrackBar;
     lblWaterLight: TLabel;
     chkSkipRenderText: TCheckBox;
-    {$ENDIF}
-    {$IFDEF FPC}
-    mainGroup: TGroupBox;
-    GroupBox2: TGroupBox;
-    GroupBox3: TGroupBox;
-    GroupBox4: TGroupBox;
-    GroupBox5: TGroupBox;
-    GroupBoxLogs: TGroupBox;
-    {$ENDIF}
     N5: TMenuItem;
     LoadSavThenRpl: TMenuItem;
     N7: TMenuItem;
@@ -379,17 +369,16 @@ type
 
     procedure FindObjByUID(aUID: Integer);
     function AllowFindObjByUID: Boolean;
-    {$IFDEF MSWindows}
     function GetWindowParams: TKMWindowParamsRecord;
+    procedure ShowInCustomWindow;
+    procedure ShowInDefaultWindow;
+    {$IFDEF MSWindows}
     procedure WMSysCommand(var Msg: TWMSysCommand); message WM_SYSCOMMAND;
     procedure WMExitSizeMove(var Msg: TMessage) ; message WM_EXITSIZEMOVE;
     procedure WMAppCommand(var Msg: TMessage); message WM_APPCOMMAND;
     procedure WMMouseWheel(var Msg: TMessage); message WM_MOUSEWHEEL;
     procedure WMMenuSelect(var Msg: TWMMenuSelect); message WM_MENUSELECT;
     procedure DoMessage(var Msg: TMsg; var Handled: Boolean);
-
-    procedure ShowInCustomWindow;
-    procedure ShowInDefaultWindow;
   protected
     procedure WndProc(var Message: TMessage); override; //
     {$ENDIF}
@@ -451,9 +440,11 @@ uses
   KM_ResTypes,
   KM_GameAppSettings;
 
-//{$IFDEF WDC}
+{$IFDEF FPC}
+  {$R *.lfm} // Generated from the .dfm by tools/dfm2lfm.py
+{$ELSE}
   {$R *.dfm}
-//{$ENDIF}
+{$ENDIF}
 
 
 procedure ExportDone(aResourceName: String);
@@ -465,7 +456,7 @@ end;
 //Remove VCL panel and use flicker-free TMyPanel instead
 procedure TFormMain.FormCreate(Sender: TObject);
 begin
-  Application.OnMessage := DoMessage;
+  {$IFDEF MSWindows} Application.OnMessage := DoMessage; {$ENDIF}
 
   fStartVideoPlayed := False;
   RenderArea := TKMRenderControl.Create(Self);
@@ -765,11 +756,15 @@ end;
 
 
 procedure TFormMain.mnExportRngChecksClick(Sender: TObject);
+{$IFDEF DBG_RNG_SPY}
+var
+  rngLogger: TKMRandomCheckLogger;
+{$ENDIF}
 begin
   {$IFDEF DBG_RNG_SPY}
   if RunOpenDialog(OpenDialog1, '', ExeDir, 'KaM Remake Random checks log (*.rng)|*.rng') then
   begin
-    var rngLogger := TKMRandomCheckLogger.Create;
+    rngLogger := TKMRandomCheckLogger.Create;
     rngLogger.LoadFromPathAndParseToDict(OpenDialog1.FileName);
     rngLogger.SaveAsText(OpenDialog1.FileName + '.log');
     rngLogger.Free;
@@ -779,10 +774,12 @@ end;
 
 
 procedure TFormMain.mnExportRPLClick(Sender: TObject);
+var
+  gip: TKMGameInputProcess;
 begin
   if RunOpenDialog(OpenDialog1, '', ExeDir, 'KaM Remake replay commands (*.rpl)|*.rpl') then
   begin
-    var gip := TKMGameInputProcess.Create(gipReplaying);
+    gip := TKMGameInputProcess.Create(gipReplaying);
     gip.LoadFromFile(OpenDialog1.FileName);
     gip.SaveToFileAsText(OpenDialog1.FileName + '.log');
     gip.Free;
@@ -1176,7 +1173,6 @@ end;
 // It is annoying to have Tab cycling through F11 controls. Hence we disable it (@Rey: Correct?)
 procedure TFormMain.ConstrolsDisableTabStops;
 
-  {$IFDEF WDC}
   procedure CategoryPanelDisableTabStops(aPanel: TCategoryPanel);
   var
     panelSurface: TCategoryPanelSurface;
@@ -1196,12 +1192,9 @@ procedure TFormMain.ConstrolsDisableTabStops;
       if (aGroup.Controls[I] is TCategoryPanel) then
         CategoryPanelDisableTabStops(TCategoryPanel(aGroup.Controls[I]));
   end;
-  {$ENDIF}
 
 begin
-  {$IFDEF WDC}
   GroupDisableTabStops(mainGroup);
-  {$ENDIF}
 end;
 
 
@@ -1252,14 +1245,11 @@ procedure TFormMain.ResetControl(aCtrl: TControl);
 
   function SkipReset(aCtrl: TControl): Boolean;
   begin
-    Result := {$IFDEF WDC}
-                 (aCtrl = chkSnowHouses)
+    Result :=    (aCtrl = chkSnowHouses)
               or (aCtrl = chkLoadUnsupSaves)
               or (aCtrl = chkDebugScripting)
               or (aCtrl = tbWaterLight)
               or (aCtrl = seMaxImageSize);
-              {$ENDIF}
-              {$IFDEF FPC} False; {$ENDIF}
   end;
 
 begin
@@ -1319,7 +1309,6 @@ end;
 //Revert all controls to defaults (e.g. before MP session)
 procedure TFormMain.ControlsReset;
 
-  {$IFDEF WDC}
   procedure ResetCategoryPanel(aPanel: TCategoryPanel);
   var
     panelSurface: TCategoryPanelSurface;
@@ -1339,32 +1328,7 @@ procedure TFormMain.ControlsReset;
       if (aGroup.Controls[I] is TCategoryPanel) then
         ResetCategoryPanel(TCategoryPanel(aGroup.Controls[I]));
   end;
-  {$ENDIF}
 
-  {$IFDEF FPC}
-  procedure ResetGroup(aBox: TGroupBox);
-  var
-    I: Integer;
-  begin
-    for I := 0 to aBox.ControlCount - 1 do
-    begin
-      if SkipReset(aBox.Controls[I]) then Continue; //Skip reset for some controls
-
-      if aBox.Controls[I] is TCheckBox then
-        TCheckBox(aBox.Controls[I]).Checked :=    (aBox.Controls[I] = chkBevel)
-                                               or (aBox.Controls[I] = chkLogNetConnection)
-      else
-      if aBox.Controls[I] is TTrackBar then
-        TTrackBar(aBox.Controls[I]).Position := 0
-      else
-      if aBox.Controls[I] is TRadioGroup then
-        TRadioGroup(aBox.Controls[I]).ItemIndex := 0
-      else
-      if (aBox.Controls[I] is TGroupBox) then
-        ResetGroup(TGroupBox(aBox.Controls[I]));
-    end;
-  end;
-  {$ENDIF}
 
 begin
   if DBG_KEEP_DEBUG_CONTROLS then Exit;
@@ -1435,7 +1399,6 @@ begin
   //todo -cPractical: Fill in rgDebugFont with font names on init, instead of hardcode
 
   try
-    {$IFDEF WDC}
     chkSnowHouses.        SetCheckedWithoutClick(gGameSettings.GFX.AllowSnowHouses); // Snow houses checkbox could be updated before game
     chkInterpolatedRender.SetCheckedWithoutClick(gGameSettings.GFX.InterpolatedRender);
     chkInterpolatedAnims. SetCheckedWithoutClick(gGameSettings.GFX.InterpolatedAnimations);
@@ -1448,7 +1411,6 @@ begin
     chkShowGameTick.      SetCheckedWithoutClick(SHOW_GAME_TICK);
     chkBevel.             SetCheckedWithoutClick(not DBG_HIDE_DEBUG_OVERLAY_BEVEL);
     rgDebugFont.ItemIndex := DEBUG_TEXT_FONT_ID;
-    {$ENDIF}
 
     if (gGame = nil) or not gMain.IsDebugChangeAllowed then Exit;
 
@@ -1582,7 +1544,6 @@ begin
     SHOW_HANDS_INFO := chkHands.Checked;
     SHOW_VIEWPORT_INFO := chkViewport.Checked;
 
-    {$IFDEF WDC} //one day update .lfm for lazarus...
     DO_DEBUG_TER_RENDER := chkDebugTerrainRender.Checked;
     gbRenderTerrain.Enabled := DO_DEBUG_TER_RENDER;
 
@@ -1640,7 +1601,6 @@ begin
       UpdateVisibleLayers(chkShowFlatTerrain,   mlFlatTerrain);
       chkShowTowerRadius.Tag := 5;
     end;
-    {$ENDIF}
 
     SKIP_RENDER := chkSkipRender.Checked;
     SKIP_SOUND := chkSkipSound.Checked;
@@ -1694,13 +1654,11 @@ begin
   DBG_SKIP_RENDER_TEXT := chkSkipRenderText.Checked;
   DBG_UI_HINT_POS := chkCursorCoordinates.Checked;
 
-  {$IFDEF WDC} // one day update .lfm for lazarus...
   gGameSettings.GFX.AllowSnowHouses := chkSnowHouses.Checked;
   gGameSettings.GFX.InterpolatedRender := chkInterpolatedRender.Checked;
   gGameSettings.GFX.InterpolatedAnimations := chkInterpolatedAnims.Checked;
 
   DBG_ALLOW_LOAD_UNSUP_VERSION_SAVE := chkLoadUnsupSaves.Checked;
-  {$ENDIF}
 
   //Graphics
   if allowDebugChange then
@@ -1941,7 +1899,7 @@ function TFormMain.GetWindowParams: TKMWindowParamsRecord;
     {$ENDIF}
   end;
 var
-  wp: TWindowPlacement;
+  {$IFDEF MSWINDOWS} wp: TWindowPlacement; {$ENDIF}
   bordersWidth, bordersHeight: SmallInt;
   rect: TRect;
 begin
@@ -1956,6 +1914,7 @@ begin
                     Result.Top := Top;
                   end;
     wsMaximized:  begin
+                    {$IFDEF MSWINDOWS}
                     wp.length := SizeOf(TWindowPlacement);
                     GetWindowPlacement(Handle, @wp);
 
@@ -1982,6 +1941,12 @@ begin
                       Result.Left := wp.rcNormalPosition.Left;
                       Result.Top := wp.rcNormalPosition.Top;
                     end;
+                    {$ELSE}
+                    Result.Width := ClientWidth;
+                    Result.Height := ClientHeight;
+                    Result.Left := Left;
+                    Result.Top := Top;
+                    {$ENDIF}
                   end;
   end;
 end;
@@ -2146,17 +2111,25 @@ end;
 
 
 procedure TFormMain.FormMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+{$IFNDEF MSWINDOWS}
+var
+  wasHandled: Boolean;
+{$ENDIF}
 begin
   // We use WM_MOUSEWHEEL message handler on Windows, since it prevents some bugs from happaning
   // F.e. on Win10 it was reported, that we got event 3 times on single turn of mouse wheel, if use default form event handler
 {$IFNDEF MSWINDOWS}
-  var handled := False;
-  gGameApp.MouseWheel(Shift, GetMouseWheelStepsCnt(WheelDelta), RenderArea.ScreenToClient(MousePos).X, RenderArea.ScreenToClient(MousePos).Y, handled);
+  wasHandled := False;
+  gGameApp.MouseWheel(Shift, GetMouseWheelStepsCnt(WheelDelta), RenderArea.ScreenToClient(MousePos).X, RenderArea.ScreenToClient(MousePos).Y, wasHandled);
 {$ENDIF}
 end;
 
 
 function TFormMain.GetMouseWheelStepsCnt(aWheelData: Integer): Integer;
+{$IFNDEF MSWINDOWS}
+const
+  WHEEL_DELTA = 120; // Windows API constant, LCL uses the same scale
+{$ENDIF}
 begin
   Result := aWheelData div WHEEL_DELTA;
 end;
@@ -2242,12 +2215,6 @@ procedure TFormMain.Unitsrxa1Click(Sender: TObject);
 begin
   fResExporter.ExportSpritesFromRXAToPNG(rxUnits, ExportDone);
 end;
-
-
-{$IFDEF FPC}
-initialization
-{$I KM_FormMain.lrs}
-{$ENDIF}
 
 
 end.

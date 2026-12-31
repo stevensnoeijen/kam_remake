@@ -2,9 +2,9 @@ unit KM_TerrainSelection;
 {$I KaM_Remake.inc}
 interface
 uses
-  System.Classes, System.Math,
-  Vcl.Clipbrd,
-  {$IFDEF MSWindows} Winapi.Windows, {$ENDIF}
+  Classes, Math,
+  Clipbrd,
+  {$IFDEF MSWindows} Windows, {$ENDIF}
   KromUtils,
   KM_CommonClasses, KM_Points, KM_Terrain, KM_TerrainTypes, KM_TerrainPainter, KM_RenderPool, KM_ResTilesetTypes,
   KM_MapEdTypes, KM_Defaults;
