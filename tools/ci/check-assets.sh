@@ -6,12 +6,17 @@ set -eu
 base=${1:?usage: check-assets.sh <base> [head]}
 head=${2:-HEAD}
 
-# Every commit counts (a file removed again later stays in history), plus the net diff for merges
-added=$(
-  git -c core.quotePath=false log --no-renames --diff-filter=A --name-only --format= "$base..$head"
-  git -c core.quotePath=false diff --no-renames --diff-filter=A --name-only "$base...$head"
-)
-bad=$(printf '%s\n' "$added" | grep -iE '\.rxx?$|^data/defines/.*\.dat$|^Sounds/.*\.wav$|^Music/' | sort -u || true)
+assets='\.(rxx?|bbm|lbm)$|^data/sfx/|^data/.*\.(dat|wav)$|^Sounds/.*\.wav$|^Music/'
+# The Remake's own files under data/ which match the patterns above
+own='^data/defines/(interp|mapelem)\.dat$'
+
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+# NUL separated, so that no file name gets quoted. Every commit counts (a file removed again
+# later stays in history), -c shows files added by a merge commit itself, plus the net diff
+git log -c --no-renames --diff-filter=A --name-only -z --format= "$base..$head" >"$list"
+git diff --no-renames --diff-filter=A --name-only -z "$base...$head" >>"$list"
+bad=$(grep -ziE "$assets" "$list" | grep -zivE "$own" | tr '\0' '\n' | sort -u)
 
 if [ -n "$bad" ]; then
   echo "Original game assets must not be committed (rewrite the history of the branch):"

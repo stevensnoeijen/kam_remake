@@ -64,13 +64,16 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+        shell: bash
         run: |
           base=${PR_BASE:-$PUSH_BEFORE}
           # A new branch or a force push has no usable "before" commit
           git cat-file -e "$base^{commit}" 2>/dev/null || base=$(git rev-parse HEAD^)
           echo "BASE=$base" >> "$GITHUB_ENV"
       - name: "{$IFDEF} balance of changed files"
+        shell: bash
         run: |
           git diff -z --name-only --diff-filter=d "$BASE...HEAD" | xargs -0 tools/ci/check-ifdefs.py
       - name: No original game assets
+        shell: bash
         run: tools/ci/check-assets.sh "$BASE"

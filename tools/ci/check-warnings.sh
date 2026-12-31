@@ -5,7 +5,9 @@
 # The baseline is for FPC 3.2.2 / Lazarus 3.0 (ubuntu-24.04). Lower it when you remove warnings.
 set -eu
 log=${1:?usage: check-warnings.sh <build.log>}
-baseline=$(cat "$(dirname "$0")/warnings-baseline.txt")
+# Digits only: the file is checked out with CRLF line endings (.gitattributes)
+baseline=$(tr -dc 0-9 <"$(dirname "$0")/warnings-baseline.txt")
+[ -n "$baseline" ] || { echo "check-warnings: warnings-baseline.txt has no number" >&2; exit 1; }
 
 # Only compiler messages "file(line,col) Warning: (id) text", not lazbuild's own warnings.
 # Lazarus' own sources are skipped: whether lazbuild rebuilds its packages depends on the machine.

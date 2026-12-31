@@ -303,8 +303,25 @@ begin
 end;
 
 procedure TestTKMPointList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, then the points
+    LoadStream.Write(KMPoint(1,2));
+    LoadStream.Write(KMPoint(3,4));
+    LoadStream.Position := 0;
+
+    FillDefaults; //Loading replaces the old contents
+    FKMPointList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointList.Count);
+    Check(KMSamePoint(FKMPointList[0], KMPoint(1,2)));
+    Check(KMSamePoint(FKMPointList[1], KMPoint(3,4)));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
 end;
 
 procedure TestTKMPointTagList.SetUp;
@@ -440,8 +457,30 @@ begin
 end;
 
 procedure TestTKMPointTagList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, the points, all tags, all second tags
+    LoadStream.Write(KMPoint(1,2));
+    LoadStream.Write(KMPoint(3,4));
+    LoadStream.Write(Cardinal(10));
+    LoadStream.Write(Cardinal(11));
+    LoadStream.Write(Cardinal(20));
+    LoadStream.Write(Cardinal(21));
+    LoadStream.Position := 0;
+
+    FillDefaults;
+    FKMPointTagList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointTagList.Count);
+    Check(KMSamePoint(FKMPointTagList[1], KMPoint(3,4)));
+    Check((FKMPointTagList.Tag[0] = 10) and (FKMPointTagList.Tag[1] = 11));
+    Check((FKMPointTagList.Tag2[0] = 20) and (FKMPointTagList.Tag2[1] = 21));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
 end;
 
 procedure TestTKMPointDirList.SetUp;
@@ -542,8 +581,25 @@ begin
 end;
 
 procedure TestTKMPointDirList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, then the points with direction
+    LoadStream.Write(KMPointDir(1, 2, dirE));
+    LoadStream.Write(KMPointDir(3, 4, dirSW));
+    LoadStream.Position := 0;
+
+    FillDefaults;
+    FKMPointDirList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointDirList.Count);
+    Check(KMSamePointDir(FKMPointDirList[0], KMPointDir(1, 2, dirE)));
+    Check(KMSamePointDir(FKMPointDirList[1], KMPointDir(3, 4, dirSW)));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
 end;
 
 procedure TestTKMemoryStreamBinary.TestRoundTrip;
