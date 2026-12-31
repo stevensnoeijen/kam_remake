@@ -494,6 +494,7 @@ var
   oggFileStream: TFileStream;
   oggVorbisFile: OggVorbis_File;
   vorbisInfo: P_Vorbis_Info;
+  oggCallbacks: ov_callbacks;
   oggBytesRead: Longword;
   oggBytesChanged: Integer; // ov_read returns a negative error code on failure
   oggBuffer: PChar;
@@ -575,37 +576,45 @@ begin
         {$IFNDEF NO_OGG_SOUND}
         oggFileStream := TFileStream.Create(aFile, fmOpenRead or fmShareDenyNone);
         try
-          oggOpenResult := ov_open_callbacks(oggFileStream, oggVorbisFile, nil, 0, ops_callbacks);
+          // We free the stream ourselves, so ov_clear must not close it
+          oggCallbacks := ops_callbacks;
+          oggCallbacks.close_func := nil;
+
+          oggOpenResult := ov_open_callbacks(oggFileStream, oggVorbisFile, nil, 0, oggCallbacks);
           if oggOpenResult <> 0 then
           begin
             gLog.AddTime('Error loading OGG sound file "%s": %s', [aFile, GetVorbisErrorName(oggOpenResult)]);
             Exit; // Ignore all errors
           end;
 
-          // get ogg file info
-          vorbisInfo := ov_info(oggVorbisFile, -1);
-
-          if vorbisInfo.Channels = 1 then
-            wavFormat := AL_FORMAT_MONO16
-          else
-            wavFormat := AL_FORMAT_STEREO16;
-
-          wavSize := ov_pcm_total(oggVorbisFile, -1) * 4;
-          wavFreq := vorbisInfo.Rate;
-
-          GetMem(oggBuffer, wavSize);
           try
-            oggBytesRead := 0;
-            // Load ogg file into the buffer with ov_read
-            repeat
-              oggBytesChanged := ov_read(oggVorbisFile, PKMStaticByteArray(oggBuffer)^[oggBytesRead], wavSize - oggBytesRead, 0, 2, 1, nil);
-              if oggBytesChanged > 0 then
-                Inc(oggBytesRead, oggBytesChanged);
-            until (oggBytesChanged <= 0) or (oggBytesRead >= wavSize);
+            // get ogg file info
+            vorbisInfo := ov_info(oggVorbisFile, -1);
 
-            AlBufferData(fALSounds[freeBuf].ALBuffer,wavFormat,oggBuffer,wavSize,wavFreq);
+            if vorbisInfo.Channels = 1 then
+              wavFormat := AL_FORMAT_MONO16
+            else
+              wavFormat := AL_FORMAT_STEREO16;
+
+            wavSize := ov_pcm_total(oggVorbisFile, -1) * vorbisInfo.Channels * 2; // 16 bit samples
+            wavFreq := vorbisInfo.Rate;
+
+            GetMem(oggBuffer, wavSize);
+            try
+              oggBytesRead := 0;
+              // Load ogg file into the buffer with ov_read
+              repeat
+                oggBytesChanged := ov_read(oggVorbisFile, PKMStaticByteArray(oggBuffer)^[oggBytesRead], wavSize - oggBytesRead, 0, 2, 1, nil);
+                if oggBytesChanged > 0 then
+                  Inc(oggBytesRead, oggBytesChanged);
+              until (oggBytesChanged <= 0) or (oggBytesRead >= wavSize);
+
+              AlBufferData(fALSounds[freeBuf].ALBuffer,wavFormat,oggBuffer,oggBytesRead,wavFreq);
+            finally
+              FreeMem(oggBuffer, wavSize);
+            end;
           finally
-            FreeMem(oggBuffer, wavSize);
+            ov_clear(oggVorbisFile);
           end;
         finally
           oggFileStream.Free;
