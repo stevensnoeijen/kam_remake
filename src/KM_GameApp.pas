@@ -1021,11 +1021,11 @@ procedure TKMGameApp.NewGameRestartLast(const aGameName, aMissionFileRel, aSave:
                                     aCampName: TKMCampaignId; aCampMap: Byte; aLocation: Byte; aColor: Cardinal;
                                     aDifficulty: TKMMissionDifficulty = mdNone; aAIType: TKMAIType = aitNone);
 begin
-  if FileExists(ExeDir + aMissionFileRel) then
-    InstantiateGameFromScript(ExeDir + aMissionFileRel, aGameName, 0, 0, fCampaigns.CampaignById(aCampName), aCampMap, aGameMode, aLocation, aColor, aDifficulty, aAIType)
+  if FileExists(GameAbsPath(aMissionFileRel)) then
+    InstantiateGameFromScript(GameAbsPath(aMissionFileRel), aGameName, 0, 0, fCampaigns.CampaignById(aCampName), aCampMap, aGameMode, aLocation, aColor, aDifficulty, aAIType)
   else
-  if FileExists(ChangeFileExt(ExeDir + aSave, EXT_SAVE_BASE_DOT)) then
-    InstantiateGameFromSave(ChangeFileExt(ExeDir + aSave, EXT_SAVE_BASE_DOT), aGameMode)
+  if FileExists(ChangeFileExt(GameAbsPath(aSave), EXT_SAVE_BASE_DOT)) then
+    InstantiateGameFromSave(ChangeFileExt(GameAbsPath(aSave), EXT_SAVE_BASE_DOT), aGameMode)
   else
     fMainMenuInterface.PageChange(gpError, 'Can not repeat last mission');
 
@@ -1307,7 +1307,7 @@ begin
   if aFilename = '' then
   begin
     DateTimeToString(strDate, 'yyyy-mm-dd hh-nn-ss', Now); //2007-12-23 15-24-33
-    fileName := ExeDir + 'screenshots\KaM Remake ' + strDate + '.jpeg';
+    fileName := UserDataDir + 'screenshots\KaM Remake ' + strDate + '.jpeg';
   end
   else
     fileName := aFilename;
@@ -1361,7 +1361,7 @@ begin
     Render(True);
 
     DateTimeToString(dateStr, 'yyyy-mm-dd hh-nn-ss', Now); //2007-12-23 15-24-33
-    fileName := ExeDir + 'screenshots\' + gGame.Params.Name + ' ' + dateStr + IMAGE_TYPE_EXT[aImageType];
+    fileName := UserDataDir + 'screenshots\' + gGame.Params.Name + ' ' + dateStr + IMAGE_TYPE_EXT[aImageType];
 
     gRender.ReadRenderedToFBOPixels(w, h, pixelData);
 

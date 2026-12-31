@@ -150,7 +150,7 @@ begin
 
     // fScriptFilesInfo.MainFilePath could have absolute or relative path
     // ScriptValidator ExeDir could lead to some different folder
-    Result :=  (Pos(ExeDir + CAMPAIGNS_FOLDER_NAME, fScriptFilesInfo.MainFilePath) = 1)
+    Result :=  (Pos(GameDataDir + CAMPAIGNS_FOLDER_NAME, fScriptFilesInfo.MainFilePath) = 1)
             or (Pos(CAMPAIGNS_FOLDER_NAME, fScriptFilesInfo.MainFilePath) = 1)
             // Use PathDelims for script validator, to avoid abusing maps with names like 'Better_then_any_Campaigns_map' which contains 'Campaigns' string
             or (Pos(PathDelim + CAMPAIGNS_FOLDER_NAME + PathDelim, fScriptFilesInfo.MainFilePath) > 0);

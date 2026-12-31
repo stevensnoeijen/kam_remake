@@ -177,7 +177,7 @@ var
   ft: TextFile;
   str1, str2, str3, str4, str5, str6, str7: string;
 begin
-  AssignFile(ft, ExeDir + aFileName);
+  AssignFile(ft, UserDataDir + aFileName);
   Rewrite(ft);
   str1 := 'not AllBlocked and Block Build: ';
   str2 := 'AllBlocked and Allow Build: ';

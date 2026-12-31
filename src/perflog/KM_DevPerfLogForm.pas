@@ -221,7 +221,7 @@ end;
 procedure TFormPerfLogs.DoExport(Sender: TObject);
 begin
   {$IFDEF DBG_PERFLOG}
-  gPerflogs.SaveToFile(ExeDir + PathDelim + 'Export' + PathDelim + 'Perflog.txt',
+  gPerflogs.SaveToFile(UserDataDir + 'Export' + PathDelim + 'Perflog.txt',
                        1000*sePerfLogSaveThreshold.Value); //threshold in ms
   {$ENDIF}
 end;

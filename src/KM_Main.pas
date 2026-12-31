@@ -217,7 +217,7 @@ begin
   try
     sList := TStringList.Create;
     try
-      filename := ExtractFilePath(ParamStr(0)) + PathDelim  + 'test.txt';
+      filename := UserDataDir + 'test.txt';
       sList.SaveToFile(filename);
       KMDeleteFile(filename);
     finally
@@ -226,7 +226,7 @@ begin
   except
     on E: Exception do
     begin
-      raise EGameInitError.Create('Can''t write into the game folder ''' + ExtractFilePath(ParamStr(0)) + '''' + sLineBreak + sLineBreak
+      raise EGameInitError.Create('Can''t write into the game folder ''' + UserDataDir + '''' + sLineBreak + sLineBreak
                  + 'Error:' + sLineBreak + E.Message + sLineBreak + sLineBreak
                  + 'Please move the game folder to a writable location or change the game folder permissions');
     end;
@@ -303,13 +303,13 @@ begin
   if not DBG_SKIP_WRITING_TO_DISK then
   begin
     tryInd := 0;
-    logsPath := ExeDir + 'Logs' + PathDelim + 'KaM_' + FormatDateTime('yyyy-mm-dd_hh-nn-ss-zzz', Now) + '.log';
+    logsPath := UserDataDir + 'Logs' + PathDelim + 'KaM_' + FormatDateTime('yyyy-mm-dd_hh-nn-ss-zzz', Now) + '.log';
     // Try to create log several times
     while (gLog = nil) and (tryInd < LOG_CREATE_TRY_CNT) do
     begin
       try
         Inc(tryInd);
-        CreateDir(ExeDir + 'Logs' + PathDelim);
+        CreateDir(UserDataDir + 'Logs' + PathDelim);
         gLog := TKMLog.Create(logsPath); //First thing - create a log
       except
         on E: Exception do
@@ -692,12 +692,12 @@ const
 var
   readAcc, writeAcc, execAcc, dirWritable: Boolean;
 begin
-  CheckFolderPermission(ExeDir, readAcc, writeAcc, execAcc);
+  CheckFolderPermission(UserDataDir, readAcc, writeAcc, execAcc);
 
-  dirWritable := IsDirectoryWriteable(ExeDir);
+  dirWritable := IsDirectoryWriteable(UserDataDir);
 
   gLog.AddTime('Checking game folder "%s" generic permissions: READ: %s; WRITE: %s; EXECUTE: %s; folder is writable: %s',
-               [ExeDir, GRANTED[readAcc], GRANTED[writeAcc], GRANTED[execAcc], BoolToStr(dirWritable, True)]);
+               [UserDataDir, GRANTED[readAcc], GRANTED[writeAcc], GRANTED[execAcc], BoolToStr(dirWritable, True)]);
 
   Result := dirWritable and readAcc and writeAcc and execAcc;
 end;

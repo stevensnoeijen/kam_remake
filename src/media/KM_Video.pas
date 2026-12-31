@@ -203,7 +203,7 @@ begin
 {$IFDEF VIDEOS}
   if not gGameSettings.Video.Enabled then Exit;
 
-  if TryGetPathFile(ExtractRelativePath(ExeDir, aCampaignPath) + aVideoName, path)
+  if TryGetPathFile(GameRelPath(aCampaignPath) + aVideoName, path)
   or TryGetPathFile(VIDEOFILE_PATH + aVideoName, path) then
     AddVideoToList(path);
 {$ENDIF}
@@ -650,7 +650,7 @@ begin
   aFileName := '';
 
   path := ExtractFilePath(aPathRelative);
-  if not DirectoryExists(ExeDir + path) then
+  if not DirectoryExists(GameAbsPath(path)) then
     Exit;
 
   localePostfixes := TStringList.Create;
@@ -663,7 +663,7 @@ begin
     fileName := ExtractFileName(aPathRelative);
     for I := 0 to localePostfixes.Count - 1 do
     begin
-      if FindFirst(path + '*', faAnyFile, searchRec) = 0 then
+      if FindFirst(GameAbsPath(path) + '*', faAnyFile, searchRec) = 0 then
       try
         repeat
           if (searchRec.Name = '.') or (searchRec.Name = '..') then
@@ -672,7 +672,7 @@ begin
           f := fileName + localePostfixes[I] + ExtractFileExt(searchRec.Name);
           if CompareStr(searchRec.Name, f) = 0 then
           begin
-            aFileName := ExtractFilePath(ParamStr(0)) + path + searchRec.Name;
+            aFileName := GameAbsPath(path) + searchRec.Name;
             Exit(True);
           end;
 

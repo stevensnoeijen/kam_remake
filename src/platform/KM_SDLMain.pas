@@ -255,7 +255,7 @@ end;
 
 procedure TKMSDLFormMain.ShowFolderPermissionError;
 begin
-  MessageDlg(UnicodeString(Format(gResTexts[TX_GAME_FOLDER_PERMISSIONS_ERROR], [ExeDir])), mtError, [mbClose], 0);
+  MessageDlg(UnicodeString(Format(gResTexts[TX_GAME_FOLDER_PERMISSIONS_ERROR], [UserDataDir])), mtError, [mbClose], 0);
 end;
 
 

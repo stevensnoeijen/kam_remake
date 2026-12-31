@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General>
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False"/>
+        <MainUnitHasTitleStatement Value="False"/>
+      </Flags>
+      <SessionStorage Value="InProjectDir"/>
+    </General>
+    <BuildModes Count="1">
+      <Item1 Name="Default" Default="True"/>
+    </BuildModes>
+    <!-- LCL only for the units KM_FileIO uses (LCLType); the runner is a console program -->
+    <RequiredPackages Count="2">
+      <Item1>
+        <PackageName Value="FCL"/>
+      </Item1>
+      <Item2>
+        <PackageName Value="LCL"/>
+      </Item2>
+    </RequiredPackages>
+    <Units Count="1">
+      <Unit0>
+        <Filename Value="UnitTestsFPC.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit0>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target>
+      <Filename Value="../../lib/unittests/UnitTestsFPC"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="../../src;../.."/>
+      <OtherUnitFiles Value="fpc;../../src;../../src/common;../../src/utils;../../src/utils/io;../../src/net"/>
+      <UnitOutputDirectory Value="../../lib/unittests"/>
+    </SearchPaths>
+    <Parsing>
+      <SyntaxMode Value="Delphi"/>
+    </Parsing>
+    <Other>
+      <CustomOptions Value="-dPUREPASCAL -Sa"/>
+    </Other>
+  </CompilerOptions>
+</CONFIG>

@@ -66,7 +66,7 @@ begin
   try
     for MK in fMapKinds do
     begin
-      pathToMaps := ExeDir + MAP_FOLDER_NAME[MK] + PathDelim;
+      pathToMaps := GameAbsPath(MAP_FOLDER_NAME[MK]) + PathDelim;
 
       if not DirectoryExists(pathToMaps) then Continue;
 

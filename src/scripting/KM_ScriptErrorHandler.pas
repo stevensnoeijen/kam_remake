@@ -161,8 +161,10 @@ end;
 
 procedure TKMScriptErrorHandler.SetScriptLogFile(const aScriptLogFile: UnicodeString);
 begin
-  fScriptLogFile := aScriptLogFile;
-  if not DirectoryExists(ExtractFilePath(fScriptLogFile)) then
+  // aScriptLogFile is next to the script, which could be in the read-only game data dir
+  if DirectoryExists(ExtractFilePath(aScriptLogFile)) then
+    fScriptLogFile := UserWritablePath(aScriptLogFile)
+  else
     fScriptLogFile := '';
 end;
 
@@ -183,46 +185,53 @@ procedure TKMScriptErrorHandler.HandleScriptErrorString(aType: TKMScriptErrorTyp
     //Log to map specific log file
     if fScriptLogFile <> '' then
     begin
-      if DBG_USE_DEBUG_SCRIPTING_EXEC or (fLogLinesCnt < fLogLinesCntMax) then
-      begin
-        gLog.AddTime('Script: [gametime ' + TickToTimeStr(gGameParams.Tick) + '.' + IntToStr(gGameParams.Tick mod 10)  + '] ' + aLogErrorMsg); //log the error to global game log
-        AssignFile(fl, fScriptLogFile);
-        if not FileExists(fScriptLogFile) then
-          Rewrite(fl)
+      try
+        // Mission folder might not exist yet in the user dir, create it only when there is something to log
+        ForceDirectories(ExtractFilePath(fScriptLogFile));
+        if DBG_USE_DEBUG_SCRIPTING_EXEC or (fLogLinesCnt < fLogLinesCntMax) then
+        begin
+          gLog.AddTime('Script: [gametime ' + TickToTimeStr(gGameParams.Tick) + '.' + IntToStr(gGameParams.Tick mod 10)  + '] ' + aLogErrorMsg); //log the error to global game log
+          AssignFile(fl, fScriptLogFile);
+          if not FileExists(fScriptLogFile) then
+            Rewrite(fl)
+          else
+            if GetFileSize(fScriptLogFile) > MAX_LOG_SIZE then
+            begin
+              //Reset the log if it gets too long so poorly written scripts don't waste disk space
+              Rewrite(fl);
+              WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now),
+                      'Log file exceeded ' + IntToStr(MAX_LOG_SIZE) + ' bytes and was reset']));
+              fLogLinesCnt := 0;
+              fLoggedTooManyLines := False;
+            end
+            else
+              Append(fl);
+          WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
+          Inc(fLogLinesCnt);
+          CloseFile(fl);
+        end
         else
-          if GetFileSize(fScriptLogFile) > MAX_LOG_SIZE then
-          begin
-            //Reset the log if it gets too long so poorly written scripts don't waste disk space
-            Rewrite(fl);
-            WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now),
-                    'Log file exceeded ' + IntToStr(MAX_LOG_SIZE) + ' bytes and was reset']));
-            fLogLinesCnt := 0;
-            fLoggedTooManyLines := False;
-          end
+        if not fLoggedTooManyLines then
+        begin
+          AssignFile(fl, fScriptLogFile);
+          // File should always exists
+          if not FileExists(fScriptLogFile) then
+            Rewrite(fl)
           else
             Append(fl);
-        WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
-        Inc(fLogLinesCnt);
-        CloseFile(fl);
-      end
-      else
-      if not fLoggedTooManyLines then
-      begin
-        AssignFile(fl, fScriptLogFile);
-        // File should always exists
-        if not FileExists(fScriptLogFile) then
-          Rewrite(fl)
-        else
-          Append(fl);
-        gLog.AddTime('Script: ' + aLogErrorMsg); //log the error to global game log
-        WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
-        aLogErrorMsg := Format('Script log lines exceeded max value of %d. ' +
-                              'Check ''Debug Scripting'' checkbox in the F11 debug panel (''Scripting'' section) ' +
-                              'or use Actions.LogLinesMaxCnt to set higher value of max log lines', [fLogLinesCntMax]);
-        gLog.AddTime('Script: ' + aLogErrorMsg); //log the error to global game log
-        WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
-        CloseFile(fl);
-        fLoggedTooManyLines := True;
+          gLog.AddTime('Script: ' + aLogErrorMsg); //log the error to global game log
+          WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
+          aLogErrorMsg := Format('Script log lines exceeded max value of %d. ' +
+                                'Check ''Debug Scripting'' checkbox in the F11 debug panel (''Scripting'' section) ' +
+                                'or use Actions.LogLinesMaxCnt to set higher value of max log lines', [fLogLinesCntMax]);
+          gLog.AddTime('Script: ' + aLogErrorMsg); //log the error to global game log
+          WriteLn(fl, Format('%23s   %s', [FormatDateTime('yyyy/mm/dd hh:nn:ss.zzz', Now), aLogErrorMsg]));
+          CloseFile(fl);
+          fLoggedTooManyLines := True;
+        end;
+      except
+        on E: Exception do
+          gLog.AddTime('Can''t write script log ''' + fScriptLogFile + ''': ' + E.Message);
       end;
     end;
   end;

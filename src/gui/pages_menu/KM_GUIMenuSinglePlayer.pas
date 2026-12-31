@@ -82,10 +82,10 @@ begin
   if Assigned(OnNewSingleMap) then
   begin
     if Sender = Button_SP_Tutor then
-      OnNewSingleMap(ExeDir + TUTORIALS_FOLDER_NAME + PathDelim + 'Town Tutorial' + PathDelim + 'Town Tutorial.dat', gResTexts[TX_MENU_TUTORIAL_TOWN]);
+      OnNewSingleMap(GameDataDir + TUTORIALS_FOLDER_NAME + PathDelim + 'Town Tutorial' + PathDelim + 'Town Tutorial.dat', gResTexts[TX_MENU_TUTORIAL_TOWN]);
 
     if Sender = Button_SP_Fight then
-      OnNewSingleMap(ExeDir + TUTORIALS_FOLDER_NAME + PathDelim + 'Battle Tutorial' + PathDelim + 'Battle Tutorial.dat', gResTexts[TX_MENU_TUTORIAL_BATTLE]);
+      OnNewSingleMap(GameDataDir + TUTORIALS_FOLDER_NAME + PathDelim + 'Battle Tutorial' + PathDelim + 'Battle Tutorial.dat', gResTexts[TX_MENU_TUTORIAL_BATTLE]);
   end;
 
   if Sender = Button_SP_Camp then

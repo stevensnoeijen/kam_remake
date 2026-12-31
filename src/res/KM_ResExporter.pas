@@ -129,7 +129,7 @@ begin
   sprites := TKMResSprites.Create(nil, nil, True);
   try
     if sprites.LoadSprites(aRT, False) then
-      sprites[aRT].ExportAllSpritesFromRXData(ExeDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rxx' + PathDelim);
+      sprites[aRT].ExportAllSpritesFromRXData(UserDataDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rxx' + PathDelim);
   finally
     sprites.Free;
   end;
@@ -175,7 +175,7 @@ begin
 
       PrepareAtlasMap(spritePack);
 
-      folderPath := ExeDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rxa' + PathDelim;
+      folderPath := UserDataDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rxa' + PathDelim;
       ForceDirectories(folderPath);
       for I := 1 to spritePack.RXData.Count do
       begin
@@ -238,10 +238,10 @@ begin
 
   units := TKMResUnits.Create;
   resTexts := TKMTextLibraryMulti.Create;
-  resTexts.LoadLocale(ExeDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
+  resTexts.LoadLocale(GameDataDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
   resTexts.ForceDefaultLocale := True;
 
-  folderPath := ExeDir + 'Export' + PathDelim + 'UnitAnimHD' + PathDelim;
+  folderPath := UserDataDir + 'Export' + PathDelim + 'UnitAnimHD' + PathDelim;
   ForceDirectories(folderPath);
 
   try
@@ -416,10 +416,10 @@ begin
 
   units := TKMResUnits.Create;
   resTexts := TKMTextLibraryMulti.Create;
-  resTexts.LoadLocale(ExeDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
+  resTexts.LoadLocale(GameDataDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
   resTexts.ForceDefaultLocale := True;
 
-  folderPath := ExeDir + 'Export' + PathDelim + 'UnitAnim' + PathDelim;
+  folderPath := UserDataDir + 'Export' + PathDelim + 'UnitAnim' + PathDelim;
   ForceDirectories(folderPath);
 
   try
@@ -563,13 +563,13 @@ begin
 
   if TThread.CheckTerminated then Exit;
 
-  folderPath := ExeDir + 'Export' + PathDelim + 'HouseAnimHD' + PathDelim;
+  folderPath := UserDataDir + 'Export' + PathDelim + 'HouseAnimHD' + PathDelim;
   ForceDirectories(folderPath);
 
   houses := TKMResHouses.Create;
 
   resTexts := TKMTextLibraryMulti.Create;
-  resTexts.LoadLocale(ExeDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
+  resTexts.LoadLocale(GameDataDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
   resTexts.ForceDefaultLocale := True;
 
   PrepareAtlasMap(spritePack);
@@ -679,13 +679,13 @@ begin
 
   if TThread.CheckTerminated then Exit;
 
-  folderPath := ExeDir + 'Export' + PathDelim + 'HouseAnim' + PathDelim;
+  folderPath := UserDataDir + 'Export' + PathDelim + 'HouseAnim' + PathDelim;
   ForceDirectories(folderPath);
 
   houses := TKMResHouses.Create;
 
   resTexts := TKMTextLibraryMulti.Create;
-  resTexts.LoadLocale(ExeDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
+  resTexts.LoadLocale(GameDataDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', True);
   resTexts.ForceDefaultLocale := True;
   try
     for HT := HOUSE_MIN to HOUSE_MAX do
@@ -856,7 +856,7 @@ begin
 
     if TThread.CheckTerminated then Exit;
 
-    folderPath := ExeDir + 'Export' + PathDelim + 'TreeAnimHD' + PathDelim;
+    folderPath := UserDataDir + 'Export' + PathDelim + 'TreeAnimHD' + PathDelim;
     ForceDirectories(folderPath);
 
     PrepareAtlasMap(spritePack);
@@ -932,7 +932,7 @@ begin
 
   if TThread.CheckTerminated then Exit;
 
-  folderPath := ExeDir + 'Export' + PathDelim + 'TreeAnim' + PathDelim;
+  folderPath := UserDataDir + 'Export' + PathDelim + 'TreeAnim' + PathDelim;
   ForceDirectories(folderPath);
 
   try

@@ -205,11 +205,11 @@ begin
     ctSetMap:           begin
                           //Check for KaM format map path (disused, as Remake maps are always next to DAT script)
                           {MapFileName := RemoveQuotes(String(TextParam));
-                          if FileExists(ExeDir + MapFileName) then
+                          if FileExists(GameAbsPath(MapFileName)) then
                           begin
-                            fTerrain.LoadFromFile(ExeDir+MapFileName, fParsingMode = mpmEditor)
+                            fTerrain.LoadFromFile(GameAbsPath(MapFileName), fParsingMode = mpmEditor)
                             if fParsingMode = mpmEditor then
-                              fTerrainPainter.LoadFromFile(ExeDir+MapFileName);
+                              fTerrainPainter.LoadFromFile(GameAbsPath(MapFileName));
                           end}
                         end;
 
