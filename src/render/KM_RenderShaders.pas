@@ -157,8 +157,10 @@ var
 begin
   inherited Create;
 
-  if not Assigned(glCreateShader) then
-    raise EGameInitError.Create('OpenGL 2.0 or newer is required. Please update the drivers of your graphics card');
+  // Pointers alone are not enough, some systems (f.e. GLX) return them for any function. Flag is set by OpenGL ES 2.0 too
+  if not GL_VERSION_2_0 or not Assigned(glCreateShader) then
+    raise EGameInitError.Create('OpenGL 2.0 or newer is required, but there is only ' + string(AnsiString(glGetString(GL_VERSION)))
+                                + '. Please update the drivers of your graphics card');
 
   if aGLES then
     preamble := PREAMBLE_GLES
@@ -212,6 +214,7 @@ begin
     len := 0;
     glGetShaderInfoLog(Result, Length(info), len, PAnsiChar(info));
     SetLength(info, len);
+    gLog.AddTime('Can''t compile the shader ' + string(aName) + ': ' + string(info));
     gLog.AddTime('Shader source:' + sLineBreak + string(source));
     raise EGameInitError.Create('Can''t compile the shader ' + string(aName) + ': ' + string(info));
   end;
@@ -243,6 +246,7 @@ begin
     len := 0;
     glGetProgramInfoLog(Result.Handle, Length(info), len, PAnsiChar(info));
     SetLength(info, len);
+    gLog.AddTime('Can''t link the shader ' + string(aName) + ': ' + string(info));
     raise EGameInitError.Create('Can''t link the shader ' + string(aName) + ': ' + string(info));
   end;
 

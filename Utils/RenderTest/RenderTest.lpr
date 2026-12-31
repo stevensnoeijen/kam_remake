@@ -2,6 +2,7 @@ program RenderTest;
 // Checks that TKMRenderBatch draws the same pixels as glBegin/glEnd did, and that OpenGL ES draws the same as the desktop OpenGL
 //   RenderTest           desktop OpenGL: compares the batch with glBegin/glEnd and saves the pixels of the batch to RenderTest.ref
 //   RenderTest --gles    OpenGL ES 3 (--gles=2 for OpenGL ES 2): compares the batch with RenderTest.ref
+//   RenderTest --bench   measures the time it takes to draw sprites instead, can be used together with --gles
 // Build and run all of them with Utils/RenderTest/run.sh. It does not need the game data nor a display
 {$I ..\..\KaM_Remake.inc}
 uses
@@ -9,7 +10,7 @@ uses
   SysUtils, Classes, Math,
   SDL2, dglOpenGL, KromOGLUtils,
   KM_Defaults, KM_Log, KM_RenderTypes, KM_RenderControl, KM_Render,
-  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders;
+  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders, KM_RenderUI;
 
 const
   SIZE = 256; // Of the picture
@@ -309,9 +310,10 @@ begin
   gRenderMatrix.Translate(10, 20);
   if aMode = dmLegacy then
   begin
+    glColor4f(1, 1, 1, 1);
+    LegacyTextureRect(TexColor, 130, 5, 194, 69);
     SetPlane(0, 1, 0, -30);  // X >= 30
     SetPlane(1, -1, 0, 150); // X <= 150
-    glColor4f(1, 1, 1, 1);
     LegacyTextureRect(TexColor, 0, 0, 128, 128);
     SetPlane(2, 0, 1, -100); // Y >= 100
     SetPlane(3, 0, -1, 170); // Y <= 170
@@ -324,12 +326,13 @@ begin
   begin
     gRenderBatch.UseTexture(TexColor);
     gRenderBatch.Color(icWhite);
-    gRenderBatch.SetClipX(30, 150);
+    gRenderBatch.TextureRect(130, 5, 194, 69, 0, 0, 1, 1);
+    TKMRenderUI.SetupClipX(30, 150);
     gRenderBatch.TextureRect(0, 0, 128, 128, 0, 0, 1, 1);
-    gRenderBatch.SetClipY(100, 170);
+    TKMRenderUI.SetupClipY(100, 170);
     gRenderBatch.TextureRect(60, 60, 188, 188, 0, 0, 1, 1);
-    gRenderBatch.ReleaseClipX;
-    gRenderBatch.ReleaseClipY;
+    TKMRenderUI.ReleaseClipX;
+    TKMRenderUI.ReleaseClipY;
     gRenderBatch.TextureRect(190, 190, 222, 222, 0, 0, 1, 1);
   end;
   gRenderMatrix.Pop;
@@ -576,6 +579,54 @@ begin
 end;
 
 
+// WriteShape has its own line state and must not touch that of the caller. Outline is optional
+procedure DrawShapes(aMode: TKMDrawMode);
+begin
+  if aMode = dmLegacy then
+  begin
+    TKMRender.BindTexture(0);
+    glColor4ub(255, 128, 0, 128);
+    glBegin(GL_QUADS);
+      glkRect(20, 20, 120, 90);
+      glkRect(60, 60, 200, 160);
+    glEnd;
+    glColor4ub(255, 255, 255, 255);
+    glBegin(GL_LINE_LOOP);
+      glkRect(20.5, 20.5, 119.5, 89.5);
+    glEnd;
+
+    glLineWidth(3);
+    glLineStipple(2, $0F0F);
+    glEnable(GL_LINE_STIPPLE);
+    glBegin(GL_LINES);
+      glVertex2f(10.5, 200.5); glVertex2f(230.5, 200.5);
+    glEnd;
+    glDisable(GL_LINE_STIPPLE);
+    glLineWidth(1);
+  end
+  else
+  begin
+    gRenderBatch.PushLineState;
+    try
+      gRenderBatch.LineWidth := 3;
+      gRenderBatch.LineSmooth := True;
+      gRenderBatch.LineStipple(2, $0F0F);
+
+      TKMRenderUI.WriteShape(60, 60, 140, 100, $800080FF);
+      TKMRenderUI.WriteShape(20, 20, 100, 70, $800080FF, icWhite);
+
+      gRenderBatch.LineSmooth := False;
+      gRenderBatch.Color(icWhite);
+      gRenderBatch.BeginPrimitive(prLines);
+        gRenderBatch.Vertex(10.5, 200.5); gRenderBatch.Vertex(230.5, 200.5);
+      gRenderBatch.EndPrimitive;
+    finally
+      gRenderBatch.PopLineState;
+    end;
+  end;
+end;
+
+
 // Primitives of different kinds on top of each other, sprites come last just like the batch has to draw them
 procedure DrawOrder(aMode: TKMDrawMode);
 var
@@ -721,7 +772,7 @@ begin
     SavePicture(aName + ' expected', aExpected);
     SavePicture(aName + ' actual', aActual);
   end;
-  Writeln(Format('  %-13s max difference %3d, %4d pixels over %2d: %s', [aName, maxDiff, count, aMaxDiff, status]));
+  Writeln(Format('  %-21s max difference %3d, %4d pixels over %2d: %s', [aName, maxDiff, count, aMaxDiff, status]));
 end;
 
 
@@ -729,7 +780,7 @@ end;
 // aMaxDiff, aMaxPixels - for what glBegin/glEnd draws differently, depending on the driver
 procedure Check(const aName: string; aProc: TKMDrawProc; aMaxDiff: Integer = ROUNDING; aMaxPixels: Integer = 0);
 var
-  expected, actual: TKMPixels;
+  expected, actual, collected: TKMPixels;
 begin
   if TKMRender.IsGLES then
     Reference.ReadBuffer(expected, SizeOf(expected))
@@ -744,12 +795,129 @@ begin
   begin
     Reference.WriteBuffer(actual, SizeOf(actual));
     Compare(aName, expected, actual, aMaxDiff, aMaxPixels);
+
+    // Drawing all at once must not change anything
+    gRenderBatch.BeginBatch;
+    try
+      Draw(aProc, dmBatch, collected);
+    finally
+      gRenderBatch.EndBatch;
+    end;
+    Compare(aName + ', batched', actual, collected, 0, 0);
   end;
+end;
+
+
+// Forgotten EndPrimitive must not go unnoticed, but must not break the next frame either
+procedure CheckNesting;
+var
+  isDetected: Boolean;
+begin
+  isDetected := False;
+  gRenderBatch.BeginPrimitive(prQuads);
+  try
+    gRenderBatch.BeginPrimitive(prLines);
+  except
+    on EAssertionFailed do
+      isDetected := True;
+  end;
+
+  gRenderBatch.Reset;
+  gRenderBatch.BeginPrimitive(prQuads);
+  gRenderBatch.EndPrimitive;
+
+  if not isDetected then
+    Inc(FailedCount);
+  Writeln('  Nested primitives are detected: ', BoolToStr(isDetected, 'ok', 'FAILED'));
+end;
+
+
+procedure CheckAll;
+begin
+  Check('Flat', DrawFlat);
+  Check('Gradients', DrawGradients);
+  Check('Transformed', DrawTransformed);
+  Check('Textured', DrawTextured);
+  Check('Mask', DrawMask);
+  Check('Alpha test', DrawAlphaTest);
+  Check('Team color', DrawTeamColor);
+  Check('Blending', DrawBlending);
+  Check('Clipped', DrawClipped);
+  // Mesa places some pixels of the slanted lines differently, NVIDIA has no differences
+  Check('Lines', DrawLines, ROUNDING, 150);
+  Check('Outlines', DrawOutlines, ROUNDING, 30);
+  Check('Stippled', DrawStippled, ROUNDING, 10);
+  Check('Smooth lines', DrawSmoothLines, 80); // Every driver has its own smoothing
+  Check('Points', DrawPoints);
+  Check('Shapes', DrawShapes);
+  Check('Order', DrawOrder);
+  Check('Own VBO', DrawOwnVBO);
+  CheckNesting;
+end;
+
+
+// Sprites of the same texture, the way they are drawn in the game: each one sets everything it needs
+procedure Benchmark(const aName: string; aMode: TKMDrawMode; aCollect: Boolean);
+const
+  FRAMES = 30;
+  SPRITES = 5000;
+var
+  I, K, x, y: Integer;
+  startTime: QWord;
+begin
+  startTime := 0;
+  for I := -3 to FRAMES - 1 do // First ones are to warm up
+  begin
+    if I = 0 then
+    begin
+      glFinish;
+      startTime := GetTickCount64;
+    end;
+
+    glClear(GL_COLOR_BUFFER_BIT);
+    if aCollect then
+      gRenderBatch.BeginBatch;
+    for K := 0 to SPRITES - 1 do
+    begin
+      x := K * 7 mod SIZE;
+      y := K * 13 mod SIZE;
+      if aMode = dmLegacy then
+      begin
+        glColor4f(1, 1, 1, 1);
+        LegacyTextureRect(TexColor, x, y, x + 8, y + 8);
+      end
+      else
+      begin
+        gRenderBatch.UseTexture(TexColor);
+        gRenderBatch.Color(icWhite);
+        gRenderBatch.TextureRect(x, y, x + 8, y + 8, 0, 0, 1, 1);
+      end;
+    end;
+    if aCollect then
+      gRenderBatch.EndBatch;
+    gRenderBatch.Flush;
+  end;
+  glFinish;
+
+  Writeln(Format('  %-16s %6.2f ms for %d sprites', [aName, (GetTickCount64 - startTime) / FRAMES, SPRITES]));
+end;
+
+
+procedure BenchmarkAll;
+begin
+  gRender.SetRenderMode(rm2D);
+  if not TKMRender.IsGLES then
+  begin
+    Benchmark('glBegin/glEnd', dmLegacy, False);
+    Benchmark('Batch, immediate', dmBatch, False);
+  end;
+  Benchmark('Batch, collected', dmBatch, True);
 end;
 
 
 procedure RunAll;
 var
+  isBenchmark: Boolean;
   referencePath: string;
   window: TKMRenderControl;
   target, texture: Cardinal;
@@ -761,7 +929,8 @@ begin
   Reference := TMemoryStream.Create;
   try
     Writeln(gRender.RendererVersion);
-    if TKMRender.IsGLES then
+    isBenchmark := FindCmdLineSwitch('-bench');
+    if TKMRender.IsGLES and not isBenchmark then
       Reference.LoadFromFile(referencePath);
 
     // Pixels of a hidden window are undefined, so draw to a texture
@@ -774,26 +943,13 @@ begin
 
     MakeTextures;
 
-    Check('Flat', DrawFlat);
-    Check('Gradients', DrawGradients);
-    Check('Transformed', DrawTransformed);
-    Check('Textured', DrawTextured);
-    Check('Mask', DrawMask);
-    Check('Alpha test', DrawAlphaTest);
-    Check('Team color', DrawTeamColor);
-    Check('Blending', DrawBlending);
-    Check('Clipped', DrawClipped);
-    // Mesa places some pixels of the slanted lines differently, NVIDIA has no differences
-    Check('Lines', DrawLines, ROUNDING, 150);
-    Check('Outlines', DrawOutlines, ROUNDING, 30);
-    Check('Stippled', DrawStippled, ROUNDING, 10);
-    Check('Smooth lines', DrawSmoothLines, 80); // Every driver has its own smoothing
-    Check('Points', DrawPoints);
-    Check('Order', DrawOrder);
-    Check('Own VBO', DrawOwnVBO);
+    if isBenchmark then
+      BenchmarkAll
+    else
+      CheckAll;
 
     glDeleteFramebuffers(1, @target);
-    if not TKMRender.IsGLES then
+    if not TKMRender.IsGLES and not isBenchmark then
       Reference.SaveToFile(referencePath);
   finally
     Reference.Free;

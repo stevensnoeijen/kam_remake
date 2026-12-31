@@ -430,6 +430,8 @@ procedure TKMRender.BeginFrame;
 begin
   if fBlind then Exit;
 
+  gRenderBatch.Reset;
+
   if SAVE_MAP_TO_FBO_RENDER then
   begin
     if not fFBOInited then

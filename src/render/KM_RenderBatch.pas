@@ -42,10 +42,19 @@ type
       IsClippedX, IsClippedY: Boolean;
       ClipLeft, ClipRight, ClipTop, ClipBottom: Integer;
     end;
+
+    TKMLineState = record
+      Width: Single;
+      IsSmooth: Boolean;
+      Factor: Integer;
+      Pattern: Word;
+      PointSize: Single;
+    end;
   private const
     MAX_VERTICES = 3 * 16384; // No need to keep more, GPU could already be busy with them
   private
     fImmediate: Boolean;
+    fBatchLevel: Integer; // Nested BeginBatch
     fVBO: Cardinal;
     fViewportWidth, fViewportHeight: Integer;
 
@@ -54,16 +63,15 @@ type
     fVertices: array of TKMBatchVertex; // Triangles in eye space
     fCount: Integer;
 
+    fIsInPrimitive: Boolean;
     fPrimitive: TKMPrimitive;
     fPoints: array of TKMBatchVertex; // Vertices of the current primitive, between BeginPrimitive and EndPrimitive
     fPointsCount: Integer;
     fCurrent: TKMBatchVertex; // Last set attributes
 
-    fLineWidth: Single;
-    fLineSmooth: Boolean;
-    fLineFactor: Integer;
-    fLinePattern: Word;
-    fPointSize: Single;
+    fLine: TKMLineState;
+    fLineStack: array of TKMLineState;
+    fLineStackCount: Integer;
 
     function IsSameState(const A, B: TKMBatchState): Boolean;
     procedure PrepareState(aShader: TKMShaderKind);
@@ -77,8 +85,12 @@ type
     procedure SetClipPart(aFrom, aTo: Single; var aMin, aMax: Integer);
   public
     // Until all of the renderers are ported, primitives have to be drawn immediately to keep the order with those drawn by glBegin/glEnd
+    // See BeginBatch
     constructor Create(aImmediate: Boolean);
     destructor Destroy; override;
+
+    // Back to the defaults. Called every frame, since an exception could have left anything behind
+    procedure Reset;
 
     procedure SetViewport(aWidth, aHeight: Integer);
 
@@ -87,6 +99,11 @@ type
     //  - drawing directly (f.e. VBO)
     // No need to call it on changing the state with the methods below
     procedure Flush;
+
+    // Section without any glBegin/glEnd in it. Its primitives are collected even when the rest is drawn immediately,
+    // which is several times faster. Sections could be nested, the outermost one draws. Use try/finally
+    procedure BeginBatch;
+    procedure EndBatch;
 
     // Kind of drawing, replaces BindTexture. Every method that draws has to choose it anew
     procedure UseFlat;
@@ -98,10 +115,15 @@ type
     // They stay in effect until changed again, so set them back when you are done
     procedure BlendFunc(aSrc, aDst: Cardinal);
     procedure BlendFuncDefault;
-    property LineWidth: Single read fLineWidth write fLineWidth; // In pixels
-    property LineSmooth: Boolean read fLineSmooth write fLineSmooth;
+    property LineWidth: Single read fLine.Width write fLine.Width; // In pixels
+    property LineSmooth: Boolean read fLine.IsSmooth write fLine.IsSmooth;
     procedure LineStipple(aFactor: Integer; aPattern: Word); // Pattern $FFFF is a solid line
-    property PointSize: Single read fPointSize write fPointSize; // In pixels
+    property PointSize: Single read fLine.PointSize write fLine.PointSize; // In pixels
+    procedure LineStateDefault; // Solid lines 1px wide, not smooth. Points of 1px
+
+    // Replacements for the glPushAttrib(GL_LINE_BIT or GL_POINT_BIT) and glPopAttrib, for the 4 properties above
+    procedure PushLineState;
+    procedure PopLineState;
 
     // Replacements for the pairs of glClipPlane, which clip on both sides of an axis. Transformed by the modelview matrix
     procedure SetClipX(aLeft, aRight: Single);
@@ -144,13 +166,7 @@ begin
 
   fImmediate := aImmediate;
 
-  fCurrent.Color := $FFFFFFFF;
-  fCurrent.Color2 := $FFFFFFFF;
-  fLineWidth := 1;
-  fLineFactor := 1;
-  fLinePattern := $FFFF;
-  fPointSize := 1;
-  BlendFuncDefault;
+  Reset;
 
   glGenBuffers(1, @fVBO);
 end;
@@ -161,6 +177,24 @@ begin
   glDeleteBuffers(1, @fVBO);
 
   inherited;
+end;
+
+
+procedure TKMRenderBatch.Reset;
+begin
+  fCount := 0;
+  fPointsCount := 0;
+  fIsInPrimitive := False;
+  fBatchLevel := 0;
+  fLineStackCount := 0;
+
+  fCurrent.Color := $FFFFFFFF;
+  fCurrent.Color2 := $FFFFFFFF;
+  UseFlat;
+  LineStateDefault;
+  BlendFuncDefault;
+  ReleaseClipX;
+  ReleaseClipY;
 end;
 
 
@@ -277,6 +311,22 @@ begin
 end;
 
 
+procedure TKMRenderBatch.BeginBatch;
+begin
+  Inc(fBatchLevel);
+end;
+
+
+procedure TKMRenderBatch.EndBatch;
+begin
+  Assert(fBatchLevel > 0, 'TKMRenderBatch.EndBatch without BeginBatch');
+  Dec(fBatchLevel);
+
+  if fImmediate and (fBatchLevel = 0) then
+    Flush;
+end;
+
+
 procedure TKMRenderBatch.UseFlat;
 begin
   UseTexture(0);
@@ -332,8 +382,34 @@ end;
 
 procedure TKMRenderBatch.LineStipple(aFactor: Integer; aPattern: Word);
 begin
-  fLineFactor := Max(aFactor, 1);
-  fLinePattern := aPattern;
+  fLine.Factor := Max(aFactor, 1);
+  fLine.Pattern := aPattern;
+end;
+
+
+procedure TKMRenderBatch.LineStateDefault;
+begin
+  LineWidth := 1;
+  LineSmooth := False;
+  LineStipple(1, $FFFF);
+  PointSize := 1;
+end;
+
+
+procedure TKMRenderBatch.PushLineState;
+begin
+  if fLineStackCount = Length(fLineStack) then
+    SetLength(fLineStack, fLineStackCount + 16);
+  fLineStack[fLineStackCount] := fLine;
+  Inc(fLineStackCount);
+end;
+
+
+procedure TKMRenderBatch.PopLineState;
+begin
+  Assert(fLineStackCount > 0, 'TKMRenderBatch.PopLineState without PushLineState');
+  Dec(fLineStackCount);
+  fLine := fLineStack[fLineStackCount];
 end;
 
 
@@ -431,7 +507,7 @@ var
   v: array [0..3] of TKMBatchVertex;
   I: Integer;
 begin
-  size := Max(Round(fPointSize), 1) / 2;
+  size := Max(Round(fLine.PointSize), 1) / 2;
   for I := 0 to 3 do
     v[I] := A;
   v[0].X := A.X - size + NUDGE; v[0].Y := A.Y - size - NUDGE;
@@ -473,7 +549,7 @@ procedure TKMRenderBatch.AddLine(const A, B: TKMBatchVertex; var aStippleOffset:
 
   procedure AddSegment(const aFrom, aTo: TKMBatchVertex);
   begin
-    if fLineSmooth then
+    if fLine.IsSmooth then
       AddLineSmooth(aFrom, aTo)
     else
       AddLineAliased(aFrom, aTo);
@@ -481,7 +557,7 @@ procedure TKMRenderBatch.AddLine(const A, B: TKMBatchVertex; var aStippleOffset:
 
   function IsBitSet(aPixel: Integer): Boolean;
   begin
-    Result := fLinePattern and (1 shl ((aStippleOffset + aPixel) div fLineFactor mod 16)) <> 0;
+    Result := fLine.Pattern and (1 shl ((aStippleOffset + aPixel) div fLine.Factor mod 16)) <> 0;
   end;
 
 var
@@ -492,7 +568,7 @@ begin
   len := Max(Abs(B.X - A.X), Abs(B.Y - A.Y));
   if len = 0 then Exit;
 
-  if fLinePattern = $FFFF then
+  if fLine.Pattern = $FFFF then
   begin
     AddSegment(A, B);
     Exit;
@@ -522,7 +598,7 @@ var
   width, dx, dy, shift: Single;
   A2, B2: TKMBatchVertex;
 begin
-  width := Max(Round(fLineWidth), 1);
+  width := Max(Round(fLine.Width), 1);
   dx := B.X - A.X;
   dy := B.Y - A.Y;
 
@@ -568,14 +644,14 @@ begin
   dy := dy / len;
 
   // Line is half a pixel bigger on all sides, shader fades it out there
-  side := fLineWidth / 2 + 0.5;
+  side := fLine.Width / 2 + 0.5;
   A.X := A.X - dx / 2;
   A.Y := A.Y - dy / 2;
   B.X := B.X + dx / 2;
   B.Y := B.Y + dy / 2;
 
   A.U := -side;
-  A.V := fLineWidth / 2;
+  A.V := fLine.Width / 2;
   A.U2 := -0.5;
   A.V2 := len;
   B.U := A.U;
@@ -602,6 +678,8 @@ end;
 
 procedure TKMRenderBatch.BeginPrimitive(aPrimitive: TKMPrimitive);
 begin
+  Assert(not fIsInPrimitive, 'TKMRenderBatch.BeginPrimitive before EndPrimitive of the previous one');
+  fIsInPrimitive := True;
   fPrimitive := aPrimitive;
   fPointsCount := 0;
 end;
@@ -690,12 +768,14 @@ procedure TKMRenderBatch.EndPrimitive;
 var
   I, stippleOffset: Integer;
 begin
+  Assert(fIsInPrimitive, 'TKMRenderBatch.EndPrimitive without BeginPrimitive');
+  fIsInPrimitive := False;
   if fPointsCount = 0 then Exit;
 
   if fPrimitive in [prLines, prLineStrip, prLineLoop] then
   begin
     // There are no textured lines in the game
-    if fLineSmooth then
+    if fLine.IsSmooth then
       PrepareState(skLineSmooth)
     else
       PrepareState(skFlat);
@@ -732,7 +812,7 @@ begin
   end;
   fPointsCount := 0;
 
-  if fImmediate or (fCount >= MAX_VERTICES) then
+  if (fImmediate and (fBatchLevel = 0)) or (fCount >= MAX_VERTICES) then
     Flush;
 end;
 

@@ -137,13 +137,17 @@ end;
 function TKMMatrix4f.Multiply(const aRight: TKMMatrix4f): TKMMatrix4f;
 var
   I, K: Integer;
+  res: TKMMatrix4f;
 begin
+  // Delphi passes the variable to assign to as the Result, so it could be Self or aRight. Don't change it until we are done
   for I := 0 to 3 do
     for K := 0 to 3 do
-      Result.M[I * 4 + K] := M[K]      * aRight.M[I * 4]
-                           + M[K + 4]  * aRight.M[I * 4 + 1]
-                           + M[K + 8]  * aRight.M[I * 4 + 2]
-                           + M[K + 12] * aRight.M[I * 4 + 3];
+      res.M[I * 4 + K] := M[K]      * aRight.M[I * 4]
+                        + M[K + 4]  * aRight.M[I * 4 + 1]
+                        + M[K + 8]  * aRight.M[I * 4 + 2]
+                        + M[K + 12] * aRight.M[I * 4 + 3];
+
+  Result := res;
 end;
 
 

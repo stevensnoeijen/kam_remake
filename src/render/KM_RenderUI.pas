@@ -90,6 +90,7 @@ begin
   gRenderBatch.SetClipX(X1, X2);
   if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
 
+  gRenderBatch.Flush; //Primitives collected so far must not be clipped by the new planes
   glEnable(GL_CLIP_PLANE0);
   glEnable(GL_CLIP_PLANE1);
   FillChar(cp, SizeOf(cp), 0);
@@ -107,6 +108,7 @@ begin
   gRenderBatch.SetClipY(Y1, Y2);
   if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
 
+  gRenderBatch.Flush; //Primitives collected so far must not be clipped by the new planes
   glEnable(GL_CLIP_PLANE2);
   glEnable(GL_CLIP_PLANE3);
   FillChar(cp, SizeOf(cp), 0);
@@ -641,12 +643,25 @@ end;
 //Renders plane with given color and optional 1px outline
 class procedure TKMRenderUI.WriteShape(aLeft, aTop, aWidth, aHeight: SmallInt; Col: TColor4; Outline: TColor4 = $00000000);
 begin
-  gRenderBatch.FillRect(aLeft, aTop, aLeft + aWidth, aTop + aHeight, Col);
+  gRenderBatch.BeginBatch;
+  try
+    gRenderBatch.FillRect(aLeft, aTop, aLeft + aWidth, aTop + aHeight, Col);
 
-  gRenderBatch.Color(Outline);
-  gRenderBatch.BeginPrimitive(prLineLoop);
-    gRenderBatch.VertexRect(aLeft + 0.5, aTop + 0.5, aLeft + aWidth - 0.5, aTop + aHeight - 0.5);
-  gRenderBatch.EndPrimitive;
+    if Outline shr 24 = 0 then Exit; // Transparent
+
+    gRenderBatch.PushLineState;
+    try
+      gRenderBatch.LineStateDefault;
+      gRenderBatch.Color(Outline);
+      gRenderBatch.BeginPrimitive(prLineLoop);
+        gRenderBatch.VertexRect(aLeft + 0.5, aTop + 0.5, aLeft + aWidth - 0.5, aTop + aHeight - 0.5);
+      gRenderBatch.EndPrimitive;
+    finally
+      gRenderBatch.PopLineState;
+    end;
+  finally
+    gRenderBatch.EndBatch;
+  end;
 end;
 
 

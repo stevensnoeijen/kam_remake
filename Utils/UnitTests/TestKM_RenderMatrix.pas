@@ -13,6 +13,7 @@ type
     procedure TestOrtho;
     procedure TestPerspective;
     procedure TestRotation;
+    procedure TestMultiplyInPlace;
     procedure TestOrderOfOperations;
     procedure TestPushPop;
     procedure TestMVP;
@@ -67,6 +68,28 @@ begin
   CheckPoint(TKMMatrix4f.Rotation(90, 1, 0, 0), 0, 1, 0,  0, 0, 1, 'Around X');
   CheckPoint(TKMMatrix4f.Rotation(90, 0, 5, 0), 0, 0, 1,  1, 0, 0, 'Around Y, axis gets normalized');
   CheckPoint(TKMMatrix4f.Rotation(120, 1, 1, 1), 1, 2, 3,  3, 1, 2, 'Around the diagonal');
+end;
+
+
+// Result must not depend on where it is assigned to
+procedure TestTKMRenderMatrix.TestMultiplyInPlace;
+var
+  A, B, expected, M: TKMMatrix4f;
+  I: Integer;
+begin
+  A := TKMMatrix4f.Rotation(30, 1, 2, 3).Multiply(TKMMatrix4f.Translation(5, 6, 7));
+  B := TKMMatrix4f.Rotation(70, 3, 1, 2).Multiply(TKMMatrix4f.Scaling(2, 3, 4));
+  expected := A.Multiply(B);
+
+  M := A;
+  M := M.Multiply(B);
+  for I := 0 to 15 do
+    Check(M.M[I] = expected.M[I], 'Assigned to the left one');
+
+  M := B;
+  M := A.Multiply(M);
+  for I := 0 to 15 do
+    Check(M.M[I] = expected.M[I], 'Assigned to the right one');
 end;
 
 
