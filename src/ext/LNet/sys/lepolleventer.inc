@@ -37,6 +37,9 @@ begin
   lEvent.data.fd := FEpollFD;
   if epoll_ctl(FEpollMasterFD, EPOLL_CTL_ADD, FEpollFD, @lEvent) < 0 then
     raise Exception.Create('Unable to add FDs to master epoll FD: ' + StrError(fpGetErrno));
+  // KaM Remake: level-triggered for reads. Callers read at most one buffer (or accept one
+  // connection) per CallAction, so with EPOLLET the rest sat unread until more data arrived
+  lEvent.events := EPOLLIN;
   lEvent.data.fd := FEpollReadFD;
   if epoll_ctl(FEpollMasterFD, EPOLL_CTL_ADD, FEpollReadFD, @lEvent) < 0 then
     raise Exception.Create('Unable to add FDs to master epoll FD: ' + StrError(fpGetErrno));
