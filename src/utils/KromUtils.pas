@@ -261,7 +261,8 @@ end;
 
 function CharInSet(C: WideChar; S: TSetOfAnsiChar): Boolean;
 begin
-  Result := (Ord(C) <= MAXBYTE) and (AnsiChar(C) in S);
+  // Casting the code, since FPC converts AnsiChar(C) into the system codepage, which gives '?' for f.e. o-umlaut in UTF-8
+  Result := (Ord(C) <= MAXBYTE) and (AnsiChar(Byte(Ord(C))) in S);
 end;
 
 

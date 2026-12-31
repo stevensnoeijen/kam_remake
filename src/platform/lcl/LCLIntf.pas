@@ -8,7 +8,6 @@ uses
   function RGB(R, G, B: Byte): Cardinal;
 
   // Negative when the key is down, same as in WinAPI
-  // Knows only modifiers and mouse buttons so far, the rest needs the VK <-> SDL mapping from the input handling
   function GetKeyState(aKey: Integer): SmallInt;
 
   function GetDoubleClickTime: Integer;
@@ -23,7 +22,8 @@ uses
 implementation
 uses
   SysUtils,
-  LCLType, SDL2;
+  LCLType, SDL2,
+  KM_SDLKeys;
 
 
 function RGB(R, G, B: Byte): Cardinal;
@@ -55,7 +55,7 @@ begin
     VK_RBUTTON: isDown := IsMouseDown(SDL_BUTTON_RIGHT);
     VK_MBUTTON: isDown := IsMouseDown(SDL_BUTTON_MIDDLE);
   else
-    isDown := False;
+    isDown := SDLIsVKDown(aKey);
   end;
 
   if isDown then

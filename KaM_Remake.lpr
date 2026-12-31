@@ -16,6 +16,8 @@ uses
   SDL2 in 'src\ext\SDL2\sdl2.pas',
   KM_SDLMain in 'src\platform\KM_SDLMain.pas',
   KM_SDLWindow in 'src\platform\KM_SDLWindow.pas',
+  KM_SDLInput in 'src\platform\KM_SDLInput.pas',
+  KM_SDLKeys in 'src\platform\KM_SDLKeys.pas',
   {$ELSE}
   Forms,
   Dialogs,

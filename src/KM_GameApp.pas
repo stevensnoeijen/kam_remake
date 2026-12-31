@@ -136,7 +136,7 @@ type
     property Chat: TKMChat read fChat;
 
     procedure KeyDown(Key: Word; Shift: TShiftState; aIsFirst: Boolean);
-    procedure KeyPress(Key: Char);
+    procedure KeyPress(Key: WideChar);
     procedure KeyUp(Key: Word; Shift: TShiftState);
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure MouseMove(Shift: TShiftState; X,Y: Integer);
@@ -395,6 +395,8 @@ procedure TKMGameApp.KeyDown(Key: Word; Shift: TShiftState; aIsFirst: Boolean);
 var
   keyHandled: Boolean;
 begin
+  keyHandled := False;
+
   if gVideoPlayer.IsActive then
   begin
     gVideoPlayer.KeyDown(Key, Shift);
@@ -408,7 +410,7 @@ begin
 end;
 
 
-procedure TKMGameApp.KeyPress(Key: Char);
+procedure TKMGameApp.KeyPress(Key: WideChar);
 begin
   if gGame <> nil then
     gGame.ActiveInterface.KeyPress(Key)
