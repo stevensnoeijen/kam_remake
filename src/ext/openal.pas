@@ -68,7 +68,7 @@ const
   calutlibname='Alut.dll';
 {$ENDIF}
 {$IFDEF Linux}
-  callibname='libopenal.so';
+  callibname='libopenal.so.1'; // runtime soname, the unversioned .so ships only with -dev packages
   calutlibname='libalut.so';
 {$ENDIF}
 

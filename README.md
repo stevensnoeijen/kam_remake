@@ -26,6 +26,27 @@ See also our website: <http://www.kamremake.com/about/>
 
 The latest stable version is always available at <https://www.kamremake.com/download/>
 
+## 🐧 Linux (native build)
+
+The `linux` branch builds a native Linux x86_64 version, packaged as an AppImage and a tar.gz
+(CI artifact **kam-remake-linux-x86_64** of the *Linux package* workflow).
+
+**Run:** `chmod +x KaM_Remake-*.AppImage && ./KaM_Remake-*.AppImage`, or unpack the tar.gz and run `bin/kam-remake`.
+
+**Game files:** you need your own Knights and Merchants files, which are not included. On the first start the
+launcher looks in your Steam libraries (native, Flatpak and Snap, for example *Knights and Merchants Historical Version*,
+which already contains a KaM Remake install) and in `~/Games`. If it finds nothing it asks for your KaM folder or a ZIP of it
+(zenity, kdialog, or the terminal). Your files are linked into `~/.local/share/kam_remake/game`. Saves and logs go there too,
+settings go in `~/My Games/`. `--import PATH` picks another folder or ZIP, and `--reset` makes it ask again.
+Wine, Proton and Lutris are not needed.
+
+**Menu entry:** the tar.gz has `share/applications/kam-remake.desktop` and an icon. See its `README.txt`.
+
+**Requirements:** GTK 2 (`libgtk2.0-0`), OpenGL, `libvorbisfile3`. OpenAL is bundled.
+
+**Build it yourself:** install `fpc lazarus libgtk2.0-dev libopenal-dev libvorbis-dev`, then run `packaging/linux/build-package.sh`.
+The output goes in `dist/`.
+
 ## 🏰 Community and Feedback
 
 Join our community at <https://discord.gg/UkkYceR>. We would love your comments, suggestions, compliments, etc.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KaM Remake
+GenericName=Real-time strategy game
+Comment=Knights and Merchants Remake (needs your own Knights and Merchants files)
+Exec=kam-remake
+Icon=kam-remake
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=knights;merchants;kam;rts;

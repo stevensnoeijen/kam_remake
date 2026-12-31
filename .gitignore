@@ -105,3 +105,4 @@ KaM_Remake_exe.aqt
 SavesCMP/
 /lib/*-*/
 /KaM_Remake
+/dist/
