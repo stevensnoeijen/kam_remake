@@ -61,6 +61,13 @@ type
     procedure TestSaveToStream;
   end;
 
+  // Save/load round-trips of the stream used by saves and the network
+  TestTKMemoryStreamBinary = class(TTestCase)
+  published
+    procedure TestRoundTrip;
+    procedure TestMarker;
+  end;
+
 implementation
 uses KM_CommonUtils;
 
@@ -260,10 +267,10 @@ end;
 
 procedure TestTKMPointList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.LoadFromStream(SaveStream);
@@ -272,7 +279,7 @@ begin
 
   //Single entry list
   FKMPointList.Add(KMPoint(7,8));
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.Clear;
@@ -284,7 +291,7 @@ begin
   //Filled list
   FKMPointList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.Clear;
@@ -391,10 +398,10 @@ end;
 
 procedure TestTKMPointTagList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.LoadFromStream(SaveStream);
@@ -403,7 +410,7 @@ begin
 
   //Single entry list
   FKMPointTagList.Add(KMPoint(7,8), 1, 2);
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.Clear;
@@ -417,7 +424,7 @@ begin
   //Filled list
   FKMPointTagList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.Clear;
@@ -499,10 +506,10 @@ end;
 
 procedure TestTKMPointDirList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.LoadFromStream(SaveStream);
@@ -511,7 +518,7 @@ begin
 
   //Single entry list
   FKMPointDirList.Add(KMPointDir(7, 8, dirSW));
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.Clear;
@@ -523,7 +530,7 @@ begin
   //Filled list
   FKMPointDirList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.Clear;
@@ -539,10 +546,73 @@ begin
   //
 end;
 
+procedure TestTKMemoryStreamBinary.TestRoundTrip;
+var
+  S: TKMemoryStreamBinary;
+  I, Count: Integer;
+  A: AnsiString;
+  W: UnicodeString;
+begin
+  S := TKMemoryStreamBinary.Create;
+  try
+    S.Write(Integer(-123456));
+    S.WriteA('ansi');
+    S.WriteW('unicode ' + #$0416);
+    S.Write(Integer(3));
+    for I := 0 to 2 do
+      S.Write(I);
+
+    S.Position := 0;
+    S.Read(I);
+    CheckEquals(-123456, I);
+    S.ReadA(A);
+    Check(A = 'ansi');
+    S.ReadW(W);
+    Check(W = 'unicode ' + #$0416);
+    S.Read(Count);
+    CheckEquals(3, Count);
+    for Count := 0 to 2 do
+    begin
+      S.Read(I);
+      CheckEquals(Count, I);
+    end;
+    Check(S.Position = S.Size, 'Unread data left in the stream');
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TestTKMemoryStreamBinary.TestMarker;
+var
+  S: TKMemoryStreamBinary;
+  Raised: Boolean;
+begin
+  S := TKMemoryStreamBinary.Create;
+  try
+    S.PlaceMarker('First');
+    S.Position := 0;
+    S.CheckMarker('First');
+    Check(S.Position = S.Size);
+
+    S.Position := 0;
+    Raised := False;
+    try
+      S.CheckMarker('Other');
+    except
+      on E: Exception do
+        Raised := True;
+    end;
+    Check(Raised, 'Wrong marker was accepted');
+  finally
+    S.Free;
+  end;
+end;
+
 initialization
   // Register any test cases with the test runner
   RegisterTest('CommonClasses', TestTKMPointList.Suite);
   RegisterTest('CommonClasses', TestTKMPointTagList.Suite);
   RegisterTest('CommonClasses', TestTKMPointDirList.Suite);
+  RegisterTest('CommonClasses', TestTKMemoryStreamBinary.Suite);
 end.
 

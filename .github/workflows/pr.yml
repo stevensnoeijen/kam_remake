@@ -1,0 +1,76 @@
+name: PR checks
+
+on:
+  pull_request:
+  push:
+    branches: [android, linux]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Job names are the required status checks of branch protection
+  build:
+    name: Build
+    # Pinned: tools/ci/warnings-baseline.txt belongs to this FPC/Lazarus version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install FPC and Lazarus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fpc lazarus libsdl2-dev libopenal-dev libvorbis-dev xvfb
+      - name: Init pascalscript submodule
+        run: |
+          git submodule update --init src/ext/pascalscript_submodule
+          tools/patch-pascalscript.sh
+      - name: Build
+        run: |
+          set -o pipefail
+          lazbuild -B KaM_Remake.lpi 2>&1 | tee "$RUNNER_TEMP/build.log"
+        shell: bash
+      - name: Compiler warnings within baseline
+        run: tools/ci/check-warnings.sh "$RUNNER_TEMP/build.log"
+      - name: Headless smoke check
+        run: tools/ci/smoke.sh
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install FPC and Lazarus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fpc lazarus
+      - name: Unit tests
+        run: tools/ci/run-tests.sh
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Find the base commit
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base=${PR_BASE:-$PUSH_BEFORE}
+          # A new branch or a force push has no usable "before" commit
+          git cat-file -e "$base^{commit}" 2>/dev/null || base=$(git rev-parse HEAD^)
+          echo "BASE=$base" >> "$GITHUB_ENV"
+      - name: "{$IFDEF} balance of changed files"
+        run: |
+          git diff -z --name-only --diff-filter=d "$BASE...HEAD" | xargs -0 tools/ci/check-ifdefs.py
+      - name: No original game assets
+        run: tools/ci/check-assets.sh "$BASE"
