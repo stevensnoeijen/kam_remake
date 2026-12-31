@@ -5,7 +5,7 @@ Fork of reyandme/kam_remake (`upstream`). Work happens on `origin` (stevensnoeij
 ## Layout
 - `KaM_Remake.lpr` / `.lpi`: Lazarus/FPC project (`.dpr`/`.dproj` are Delphi, keep them building where it's cheap). `KaM_Remake.inc`: global defines.
 - `src/KM_Main.pas`, `src/forms/KM_FormMain.pas`: LCL window and main loop (to be replaced by SDL2).
-- `src/render/`: OpenGL via `dglOpenGL`. Fixed-function calls live in RenderUI, RenderAux, RenderPool and RenderTerrain (terrain already uses VBOs).
+- `src/render/`: OpenGL via `dglOpenGL`. Fixed-function calls live in RenderUI, RenderAux, RenderPool and RenderTerrain (terrain already uses VBOs), and are being replaced with `KM_RenderBatch`, `KM_RenderMatrix` and `KM_RenderShaders` (see the `gles-port` skill). New drawing code uses those only.
 - `src/media/KM_Music.pas` (BASS/libZPlay behind `USEBASS`/`USELIBZPLAY`), `KM_Sound*.pas` (OpenAL).
 - `src/net/KM_Net*LNet.pas`: cross-platform networking. Overbyte (ICS) is Windows-only.
 - `src/ext/pascalscript_submodule`: required submodule (`git submodule update --init src/ext/pascalscript_submodule`).

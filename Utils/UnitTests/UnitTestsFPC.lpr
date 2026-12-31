@@ -9,6 +9,7 @@ uses
   TestKM_CommonClasses in 'TestKM_CommonClasses.pas',
   TestKM_CommonUtils in 'TestKM_CommonUtils.pas',
   TestKM_Points in 'TestKM_Points.pas',
+  TestKM_RenderMatrix in 'TestKM_RenderMatrix.pas',
   TestKM_Utils in 'TestKM_Utils.pas';
 
 var

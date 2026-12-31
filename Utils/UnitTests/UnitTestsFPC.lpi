@@ -35,7 +35,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="../../src;../.."/>
-      <OtherUnitFiles Value="fpc;../../src;../../src/common;../../src/utils;../../src/utils/io;../../src/net"/>
+      <OtherUnitFiles Value="fpc;../../src;../../src/common;../../src/utils;../../src/utils/io;../../src/net;../../src/render;../../src/ext"/>
       <UnitOutputDirectory Value="../../lib/unittests"/>
     </SearchPaths>
     <Parsing>

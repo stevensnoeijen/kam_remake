@@ -76,7 +76,8 @@ implementation
 uses
   Math, StrUtils, SysUtils,
   dglOpenGL,
-  KM_Render, KM_Resource, KM_ResSprites;
+  KM_Render, KM_RenderBatch, KM_RenderMatrix,
+  KM_Resource, KM_ResSprites;
 
 
 { TKMRenderUI }
@@ -86,6 +87,9 @@ class procedure TKMRenderUI.ApplyClipX(X1,X2: SmallInt);
 var
   cp: array[0..3] of Double; //Function uses 8byte floats //ClipPlane X+Y+Z=-D
 begin
+  gRenderBatch.SetClipX(X1, X2);
+  if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
+
   glEnable(GL_CLIP_PLANE0);
   glEnable(GL_CLIP_PLANE1);
   FillChar(cp, SizeOf(cp), 0);
@@ -100,6 +104,9 @@ class procedure TKMRenderUI.ApplyClipY(Y1,Y2: SmallInt);
 var
   cp: array[0..3] of Double; //Function uses 8byte floats //ClipPlane X+Y+Z=-D
 begin
+  gRenderBatch.SetClipY(Y1, Y2);
+  if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
+
   glEnable(GL_CLIP_PLANE2);
   glEnable(GL_CLIP_PLANE3);
   FillChar(cp, SizeOf(cp), 0);
@@ -151,6 +158,9 @@ class procedure TKMRenderUI.ReleaseClipX;
 
   procedure ReleaseX;
   begin
+    gRenderBatch.ReleaseClipX;
+    if TKMRender.IsGLES then Exit;
+
     glDisable(GL_CLIP_PLANE0);
     glDisable(GL_CLIP_PLANE1);
   end;
@@ -179,6 +189,9 @@ class procedure TKMRenderUI.ReleaseClipY;
 
   procedure ReleaseY;
   begin
+    gRenderBatch.ReleaseClipY;
+    if TKMRender.IsGLES then Exit;
+
     glDisable(GL_CLIP_PLANE2);
     glDisable(GL_CLIP_PLANE3);
   end;
@@ -242,9 +255,9 @@ begin
     B.Y := EnsureRange(B.Y, v1, v2);
   end;
 
-  glPushMatrix;
+  gRenderMatrix.Push;
   try
-    glTranslatef(aLeft, aTop, 0);
+    gRenderMatrix.Translate(aLeft, aTop);
 
       //Background
       glColor4f(1, 1, 1, 1);
@@ -263,10 +276,10 @@ begin
       c2 := down;
       chamfer := 2 + Byte(Min(aWidth, aHeight) > 25);
 
-      glPushMatrix;
+      gRenderMatrix.Push;
       try
         //Scale to save on XY+/-Inset coordinates calculations
-        glScalef(aWidth, aHeight, 0);
+        gRenderMatrix.Scale(aWidth, aHeight, 0);
         insetX := chamfer / aWidth;
         insetY := chamfer / aHeight;
         glBegin(GL_QUADS);
@@ -276,7 +289,7 @@ begin
           glColor4f(c2,c2,c2,0.4); glkQuad(0, 1, 0+insetX, 1-insetY, 1-insetX, 1-insetY, 1,        1       );
         glEnd;
       finally
-        glPopMatrix;
+        gRenderMatrix.Pop;
       end;
 
     //Render a pic ontop
@@ -306,7 +319,7 @@ begin
       glEnd;
     end;
   finally
-    glPopMatrix;
+    gRenderMatrix.Pop;
   end;
 end;
 
@@ -496,6 +509,7 @@ class procedure TKMRenderUI.WritePicture(aLeft, aTop, aWidth, aHeight: SmallInt;
 var
   offX, offY: Integer;
   drawWidth, drawHeight: Integer;
+  left, top, right, bottom: Integer;
 begin
   if aID = 0 then Exit;
   if aID > High(gGFXData[aRX]) then Exit;
@@ -529,60 +543,51 @@ begin
   else
     offY := (aHeight - drawHeight) div 2;
 
+  left := aLeft + offX;
+  top := aTop + offY;
+  right := left + drawWidth;
+  bottom := top + drawHeight;
+
   with gGFXData[aRX, aID] do
   begin
-    glPushMatrix;
-    try
-      glTranslatef(aLeft + offX, aTop + offY, 0);
+    if aEnabled then
+      gRenderBatch.Color(icWhite)
+    else
+      gRenderBatch.Color(0.33, 0.33, 0.33);
 
-      //Base layer
-      TKMRender.BindTexture(Tex.TexID);
-      if aEnabled then glColor3f(1,1,1) else glColor3f(0.33,0.33,0.33);
-      glBegin(GL_QUADS);
-        glTexCoord2f(Tex.u1,Tex.v1); glVertex2f(0            , 0             );
-        glTexCoord2f(Tex.u2,Tex.v1); glVertex2f(0 + drawWidth, 0             );
-        glTexCoord2f(Tex.u2,Tex.v2); glVertex2f(0 + drawWidth, 0 + drawHeight);
-        glTexCoord2f(Tex.u1,Tex.v2); glVertex2f(0            , 0 + drawHeight);
-      glEnd;
+    //Color overlay for unit icons and scrolls
+    if Alt.TexID <> 0 then
+    begin
+      gRenderBatch.UseTeamColor(Tex.TexID, Alt.TexID);
+      if aEnabled then
+        gRenderBatch.Color2(aColor or $FF000000)
+      else
+        gRenderBatch.Color2(aColor and $FF / 768, aColor shr 8 and $FF / 768, aColor shr 16 and $FF / 768);
+    end
+    else
+      gRenderBatch.UseTexture(Tex.TexID);
 
-      //Color overlay for unit icons and scrolls
-      if Alt.TexID <> 0 then
+    gRenderBatch.BeginPrimitive(prQuads);
+      gRenderBatch.TexCoord(Tex.u1, Tex.v1); gRenderBatch.TexCoord2(Alt.u1, Alt.v1); gRenderBatch.Vertex(left,  top);
+      gRenderBatch.TexCoord(Tex.u2, Tex.v1); gRenderBatch.TexCoord2(Alt.u2, Alt.v1); gRenderBatch.Vertex(right, top);
+      gRenderBatch.TexCoord(Tex.u2, Tex.v2); gRenderBatch.TexCoord2(Alt.u2, Alt.v2); gRenderBatch.Vertex(right, bottom);
+      gRenderBatch.TexCoord(Tex.u1, Tex.v2); gRenderBatch.TexCoord2(Alt.u1, Alt.v2); gRenderBatch.Vertex(left,  bottom);
+    gRenderBatch.EndPrimitive;
+
+    //Highlight for active/focused/mouseOver images
+    if aLightness <> 0 then
+    begin
+      if aLightness > 0 then
+        gRenderBatch.BlendFunc(GL_SRC_ALPHA, GL_ONE)
+      else
       begin
-        TKMRender.BindTexture(Alt.TexID);
-        if aEnabled then
-          glColor3ub(aColor AND $FF, aColor SHR 8 AND $FF, aColor SHR 16 AND $FF)
-        else
-          glColor3f(aColor AND $FF / 768, aColor SHR 8 AND $FF / 768, aColor SHR 16 AND $FF / 768);
-        glBegin(GL_QUADS);
-          glTexCoord2f(Alt.u1,Alt.v1); glVertex2f(0            , 0             );
-          glTexCoord2f(Alt.u2,Alt.v1); glVertex2f(0 + drawWidth, 0             );
-          glTexCoord2f(Alt.u2,Alt.v2); glVertex2f(0 + drawWidth, 0 + drawHeight);
-          glTexCoord2f(Alt.u1,Alt.v2); glVertex2f(0            , 0 + drawHeight);
-        glEnd;
+        gRenderBatch.BlendFunc(GL_SRC_ALPHA, GL_ZERO);
+        aLightness := 1-Abs(aLightness);
       end;
-
-      //Highlight for active/focused/mouseOver images
-      if aLightness <> 0 then
-      begin
-        TKMRender.BindTexture(Tex.TexID); //Replace AltID if it was used
-        if aLightness > 0 then
-          glBlendFunc(GL_SRC_ALPHA, GL_ONE)
-        else
-        begin
-          glBlendFunc(GL_SRC_ALPHA, GL_ZERO);
-          aLightness := 1-Abs(aLightness);
-        end;
-        glColor3f(aLightness, aLightness, aLightness);
-        glBegin(GL_QUADS);
-          glTexCoord2f(Tex.u1,Tex.v1); glVertex2f(0            , 0             );
-          glTexCoord2f(Tex.u2,Tex.v1); glVertex2f(0 + drawWidth, 0             );
-          glTexCoord2f(Tex.u2,Tex.v2); glVertex2f(0 + drawWidth, 0 + drawHeight);
-          glTexCoord2f(Tex.u1,Tex.v2); glVertex2f(0            , 0 + drawHeight);
-        glEnd;
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      end;
-    finally
-      glPopMatrix;
+      gRenderBatch.UseTexture(Tex.TexID);
+      gRenderBatch.Color(aLightness, aLightness, aLightness);
+      gRenderBatch.TextureRect(left, top, right, bottom, Tex.u1, Tex.v1, Tex.u2, Tex.v2);
+      gRenderBatch.BlendFuncDefault;
     end;
   end;
 end;
@@ -636,23 +641,12 @@ end;
 //Renders plane with given color and optional 1px outline
 class procedure TKMRenderUI.WriteShape(aLeft, aTop, aWidth, aHeight: SmallInt; Col: TColor4; Outline: TColor4 = $00000000);
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
+  gRenderBatch.FillRect(aLeft, aTop, aLeft + aWidth, aTop + aHeight, Col);
 
-  glPushAttrib(GL_LINE_BIT);
-  try
-    glColor4ubv(@Col);
-    glBegin(GL_QUADS);
-      glkRect(aLeft, aTop, aLeft + aWidth, aTop + aHeight);
-    glEnd;
-    glLineWidth(1);
-    glColor4ubv(@Outline);
-    glBegin(GL_LINE_LOOP);
-      glkRect(aLeft + 0.5, aTop + 0.5, aLeft + aWidth - 0.5, aTop + aHeight - 0.5);
-    glEnd;
-  finally
-    glPopAttrib;
-  end;
+  gRenderBatch.Color(Outline);
+  gRenderBatch.BeginPrimitive(prLineLoop);
+    gRenderBatch.VertexRect(aLeft + 0.5, aTop + 0.5, aLeft + aWidth - 0.5, aTop + aHeight - 0.5);
+  gRenderBatch.EndPrimitive;
 end;
 
 

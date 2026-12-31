@@ -5,7 +5,7 @@ uses
   {$IFDEF WDC} UITypes, {$ENDIF}
   {$IFDEF FPC} Controls, {$ENDIF}
   Classes,
-  Dialogs, SysUtils,
+  SysUtils,
   KM_CommonTypes, KM_Defaults, KM_RenderControl, KM_Video,
   KM_Campaigns, KM_Game, KM_InterfaceDefaults, KM_InterfaceMainMenu, KM_InterfaceTypes, KM_Resource,
   KM_Music, KM_Maps, KM_MapTypes, KM_CampaignClasses, KM_Networking,
@@ -216,12 +216,6 @@ begin
   gRes.LoadMainResources(gGameSettings.Locale, gGameSettings.GFX.LoadFullFonts);
 
   {$IFDEF USE_MAD_EXCEPT}gExceptions.LoadTranslation;{$ENDIF}
-
-  //Show the message if user has old OpenGL drivers (pre-1.4)
-  if gRender.IsOldGLVersion then
-    //MessageDlg works better than Application.MessageBox or others, it stays on top and
-    //pauses here until the user clicks ok.
-    MessageDlg(gResTexts[TX_GAME_ERROR_OLD_OPENGL] + EolW + EolW + gResTexts[TX_GAME_ERROR_OLD_OPENGL_2], mtWarning, [mbOK], 0);
 
   gSoundPlayer  := TKMSoundPlayer.Create(gGameSettings.SFX.SoundFXVolume);
   gMusic        := TKMMusicLib.Create(gGameSettings.SFX.MusicVolume);

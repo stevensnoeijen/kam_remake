@@ -25,6 +25,7 @@ lazbuild --build-mode=SDL2 KaM_Remake.lpi   # binary: ./KaM_Remake_SDL2, units: 
 
 - Defines `USE_SDL2`. Entry point and main loop: `src/platform/KM_SDLMain.pas`, window and GL context: `KM_SDLWindow.pas`. The LCL mode stays the default, build both after touching shared code.
 - LCL widgets are not available. `src/platform/lcl/` has small stand-ins for `Forms`, `Controls`, `Dialogs`, `LCLIntf` etc. and is only on the search path of this mode. If shared code misses an identifier there, add it to the stand-in or put the code under `{$IFNDEF USE_SDL2}`.
+- `./KaM_Remake_SDL2 --gles` creates an OpenGL ES 3 context (`--gles=2` for ES 2) instead of desktop OpenGL. Only the ported parts are drawn there, see the `gles-port` skill.
 - Errors (e.g. missing game data) go to stderr and an SDL message box, exit code 1.
 - Test runs without windows on the desktop: `Xephyr :7 -screen 1280x900 &`, then `DISPLAY=:7 ./KaM_Remake_SDL2`. Fullscreen needs a window manager in there (e.g. `metacity`).
 

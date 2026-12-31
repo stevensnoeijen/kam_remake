@@ -158,7 +158,7 @@ uses
   Classes, SysUtils, Math,
   dglOpenGL,
   KM_Entity,
-  KM_RenderAux, KM_RenderGameAux, KM_HandsCollection, KM_Game, KM_GameSettings, KM_Sound,
+  KM_RenderAux, KM_RenderGameAux, KM_RenderMatrix, KM_HandsCollection, KM_Game, KM_GameSettings, KM_Sound,
   KM_AIFields, KM_TerrainPainter, KM_Cursor,
   KM_Hand, KM_UnitGroup, KM_CommonUtils,
   KM_GameParams, KM_Utils, KM_ResTilesetTypes, KM_DevPerfLog, KM_DevPerfLogTypes,
@@ -241,31 +241,31 @@ begin
   //Need to round the viewport position so we only translate by whole pixels
   viewportPosRound := RoundToTilePixel(fViewport.Position);
 
-  glLoadIdentity; // Reset The View
+  gRenderMatrix.LoadIdentity; // Reset The View
 
   //Use integer division so we don't translate by half a pixel if clip is odd
-  glTranslatef(fViewport.ViewportClip.X div 2, fViewport.ViewportClip.Y div 2, 0);
+  gRenderMatrix.Translate(fViewport.ViewportClip.X div 2, fViewport.ViewportClip.Y div 2, 0);
 
-  glScalef(fViewport.Zoom*CELL_SIZE_PX, fViewport.Zoom*CELL_SIZE_PX, 1 / 256);
+  gRenderMatrix.Scale(fViewport.Zoom*CELL_SIZE_PX, fViewport.Zoom*CELL_SIZE_PX, 1 / 256);
 
-  glTranslatef(-viewportPosRound.X + gGame.ActiveInterface.ToolbarWidth/CELL_SIZE_PX/fViewport.Zoom, -viewportPosRound.Y, 0);
+  gRenderMatrix.Translate(-viewportPosRound.X + gGame.ActiveInterface.ToolbarWidth/CELL_SIZE_PX/fViewport.Zoom, -viewportPosRound.Y, 0);
 
   if RENDER_3D then
   begin
     fRender.SetRenderMode(rm3D);
 
-    glkScale(-CELL_SIZE_PX/14);
-    glRotatef(rHeading,1,0,0);
-    glRotatef(rPitch  ,0,1,0);
-    glRotatef(rBank   ,0,0,1);
-    glTranslatef(-viewportPosRound.X + gGame.ActiveInterface.ToolBarWidth/CELL_SIZE_PX/fViewport.Zoom, -viewportPosRound.Y - 8, 10);
-    glScalef(fViewport.Zoom, fViewport.Zoom, 1);
+    gRenderMatrix.Scale(-CELL_SIZE_PX/14, -CELL_SIZE_PX/14, -CELL_SIZE_PX/14);
+    gRenderMatrix.Rotate(rHeading,1,0,0);
+    gRenderMatrix.Rotate(rPitch  ,0,1,0);
+    gRenderMatrix.Rotate(rBank   ,0,0,1);
+    gRenderMatrix.Translate(-viewportPosRound.X + gGame.ActiveInterface.ToolBarWidth/CELL_SIZE_PX/fViewport.Zoom, -viewportPosRound.Y - 8, 10);
+    gRenderMatrix.Scale(fViewport.Zoom, fViewport.Zoom, 1);
   end;
 
-  glRotatef(rHeading,1,0,0);
-  glRotatef(rPitch  ,0,1,0);
-  glRotatef(rBank   ,0,0,1);
-  glTranslatef(0, 0, -viewportPosRound.Y);
+  gRenderMatrix.Rotate(rHeading,1,0,0);
+  gRenderMatrix.Rotate(rPitch  ,0,1,0);
+  gRenderMatrix.Rotate(rBank   ,0,0,1);
+  gRenderMatrix.Translate(0, 0, -viewportPosRound.Y);
 end;
 
 
@@ -2202,13 +2202,13 @@ begin
   for I := 0 to objectsCount - 1 do
   begin
     K := fRenderOrder[I];
-    glPushMatrix;
+    gRenderMatrix.Push;
 
       if RENDER_3D then
       begin
-        glTranslatef(fRenderList[K].Loc.X, fRenderList[K].Loc.Y, 0);
-        glRotatef(gRenderPool.rHeading, -1, 0, 0);
-        glTranslatef(-fRenderList[K].Loc.X, -fRenderList[K].Loc.Y, 0);
+        gRenderMatrix.Translate(fRenderList[K].Loc.X, fRenderList[K].Loc.Y, 0);
+        gRenderMatrix.Rotate(gRenderPool.rHeading, -1, 0, 0);
+        gRenderMatrix.Translate(-fRenderList[K].Loc.X, -fRenderList[K].Loc.Y, 0);
       end;
 
       repeat // Render child sprites after their parent
@@ -2219,7 +2219,7 @@ begin
         Inc(K);
         Inc(fDbgSpritesDrawn);
       until ((K = fCount) or fRenderList[K].NewInst);
-    glPopMatrix;
+    gRenderMatrix.Pop;
   end;
   {$IFDEF DBG_PERFLOG}
   gPerfLogs.SectionLeave(psFrameRenderList);
