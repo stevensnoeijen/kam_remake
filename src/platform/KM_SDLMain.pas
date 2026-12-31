@@ -99,10 +99,10 @@ var
 
 implementation
 uses
-  Math,
+  Math, KM_CommonUtils,
   Dialogs, Forms,
   dglOpenGL,
-  KM_CommonExceptions, KM_CommonUtils, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts;
+  KM_CommonExceptions, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts;
 
 
 // Missing in the SDL2 bindings
