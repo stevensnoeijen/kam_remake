@@ -217,7 +217,7 @@ begin
   try
     sList := TStringList.Create;
     try
-      filename := ExtractFilePath(ParamStr(0)) + PathDelim  + 'test.txt';
+      filename := UserDataDir + 'test.txt';
       sList.SaveToFile(filename);
       KMDeleteFile(filename);
     finally
@@ -226,7 +226,7 @@ begin
   except
     on E: Exception do
     begin
-      raise EGameInitError.Create('Can''t write into the game folder ''' + ExtractFilePath(ParamStr(0)) + '''' + sLineBreak + sLineBreak
+      raise EGameInitError.Create('Can''t write into the game folder ''' + UserDataDir + '''' + sLineBreak + sLineBreak
                  + 'Error:' + sLineBreak + E.Message + sLineBreak + sLineBreak
                  + 'Please move the game folder to a writable location or change the game folder permissions');
     end;
@@ -303,13 +303,13 @@ begin
   if not DBG_SKIP_WRITING_TO_DISK then
   begin
     tryInd := 0;
-    logsPath := ExeDir + 'Logs' + PathDelim + 'KaM_' + FormatDateTime('yyyy-mm-dd_hh-nn-ss-zzz', Now) + '.log';
+    logsPath := UserDataDir + 'Logs' + PathDelim + 'KaM_' + FormatDateTime('yyyy-mm-dd_hh-nn-ss-zzz', Now) + '.log';
     // Try to create log several times
     while (gLog = nil) and (tryInd < LOG_CREATE_TRY_CNT) do
     begin
       try
         Inc(tryInd);
-        CreateDir(ExeDir + 'Logs' + PathDelim);
+        CreateDir(UserDataDir + 'Logs' + PathDelim);
         gLog := TKMLog.Create(logsPath); //First thing - create a log
       except
         on E: Exception do
@@ -383,7 +383,7 @@ begin
 
   Application.OnIdle := DoIdle;
   Application.OnActivate := DoActivate;
-  {$IFNDEF USE_SDL2} // SDL minimizes the fullscreen window on its own
+  {$IFNDEF USE_SDL2} // See TKMSDLApplication.MinimizeInactive
   Application.OnDeactivate := DoDeactivate;
   Application.OnRestore := DoRestore; //OnActivate seems to happen at the wrong times, OnRestore happens when alt-tabbing back in full screen mode
   {$ENDIF}
@@ -692,12 +692,12 @@ const
 var
   readAcc, writeAcc, execAcc, dirWritable: Boolean;
 begin
-  CheckFolderPermission(ExeDir, readAcc, writeAcc, execAcc);
+  CheckFolderPermission(UserDataDir, readAcc, writeAcc, execAcc);
 
-  dirWritable := IsDirectoryWriteable(ExeDir);
+  dirWritable := IsDirectoryWriteable(UserDataDir);
 
   gLog.AddTime('Checking game folder "%s" generic permissions: READ: %s; WRITE: %s; EXECUTE: %s; folder is writable: %s',
-               [ExeDir, GRANTED[readAcc], GRANTED[writeAcc], GRANTED[execAcc], BoolToStr(dirWritable, True)]);
+               [UserDataDir, GRANTED[readAcc], GRANTED[writeAcc], GRANTED[execAcc], BoolToStr(dirWritable, True)]);
 
   Result := dirWritable and readAcc and writeAcc and execAcc;
 end;
@@ -734,7 +734,11 @@ begin
   // Should be made before GameApp creation, otherwise window position will not be set correctly
   // (its prbably because it will be overwritten, on gGameApp creation)
   if not gMainSettings.FullScreen then
-    fFormMain.ShowInWindow;
+    fFormMain.ShowInWindow
+  {$IFDEF USE_SDL2}
+  else
+    fFormMain.ShowFullscreen // There are no videos to wait for, so show the loading progress in fullscreen too
+  {$ENDIF};
 
   //It's required to re-init whole OpenGL related things when RC gets toggled fullscreen
   FreeThenNil(gGameApp); //Saves all settings into ini file in midst
@@ -748,8 +752,10 @@ begin
 
   // Will show fullscreen form and play videos
   // We need to start it after GameApp creation, since we need gResLocales to load proper video file by loaded locale
+  {$IFNDEF USE_SDL2}
   if gMainSettings.FullScreen then
     fFormMain.ShowFullscreen;
+  {$ENDIF}
 
   // Check if player has all permissions on game folder. Close the app if not
   // Check is done after gGameApp creating because we want to load texts first to show traslated error message

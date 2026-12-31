@@ -496,7 +496,7 @@ begin
   chkShowFlatTerrain.Tag := Ord(dcFlatTerrain);
   tbWaterLight.Tag := Ord(dcFlatTerrain);
 
-  fDevSettings := TKMDevSettings.Create(ExeDir, mainGroup, cpGameControls);
+  fDevSettings := TKMDevSettings.Create(UserDataDir, mainGroup, cpGameControls);
 
   fUpdating := True;
   try
@@ -540,7 +540,7 @@ begin
     gLog.AddTime('Set window Left = %d, Top = %d', [Left, Top]);
   end;
 
-  fMissionDefOpenPath := ExeDir;
+  fMissionDefOpenPath := GameDataDir;
 
   Application.ProcessMessages;
 
@@ -750,7 +750,7 @@ end;
 procedure TFormMain.miExportMemoryUsageClick(Sender: TObject);
 begin
   {$IFDEF FASTMM}
-  LogMemoryManagerStateToFile(ExeDir + 'Logs' + PathDelim + 'memusage_' + IntToStr(GetTickCount) + '.log');
+  LogMemoryManagerStateToFile(UserDataDir + 'Logs' + PathDelim + 'memusage_' + IntToStr(GetTickCount) + '.log');
   {$ENDIF}
 end;
 
@@ -762,7 +762,7 @@ var
 {$ENDIF}
 begin
   {$IFDEF DBG_RNG_SPY}
-  if RunOpenDialog(OpenDialog1, '', ExeDir, 'KaM Remake Random checks log (*.rng)|*.rng') then
+  if RunOpenDialog(OpenDialog1, '', UserDataDir, 'KaM Remake Random checks log (*.rng)|*.rng') then
   begin
     rngLogger := TKMRandomCheckLogger.Create;
     rngLogger.LoadFromPathAndParseToDict(OpenDialog1.FileName);
@@ -777,7 +777,7 @@ procedure TFormMain.mnExportRPLClick(Sender: TObject);
 var
   gip: TKMGameInputProcess;
 begin
-  if RunOpenDialog(OpenDialog1, '', ExeDir, 'KaM Remake replay commands (*.rpl)|*.rpl') then
+  if RunOpenDialog(OpenDialog1, '', UserDataDir, 'KaM Remake replay commands (*.rpl)|*.rpl') then
   begin
     gip := TKMGameInputProcess.Create(gipReplaying);
     gip.LoadFromFile(OpenDialog1.FileName);
@@ -789,7 +789,7 @@ end;
 
 procedure TFormMain.mnExportUnitsDatClick(Sender: TObject);
 begin
-  gRes.Units.ExportCSV(ExeDir + 'Export' + PathDelim + 'units.dat.csv');
+  gRes.Units.ExportCSV(UserDataDir + 'Export' + PathDelim + 'units.dat.csv');
 end;
 
 
@@ -869,7 +869,7 @@ end;
 
 procedure TFormMain.Debug_UnlockCmpMissionsClick(Sender: TObject);
 begin
-  case MessageDlg(Format(gResTexts[TX_MENU_DEBUG_UNLOCK_CAMPAIGNS_CONFIRM], [ExeDir + 'Saves']), mtWarning, [mbYes, mbNo], 0) of
+  case MessageDlg(Format(gResTexts[TX_MENU_DEBUG_UNLOCK_CAMPAIGNS_CONFIRM], [UserDataDir + 'Saves']), mtWarning, [mbYes, mbNo], 0) of
     mrYes:  begin
               Debug_UnlockCmpMissions.Checked := not Debug_UnlockCmpMissions.Checked;
               UNLOCK_CAMPAIGN_MAPS := Debug_UnlockCmpMissions.Checked;
@@ -995,7 +995,7 @@ end;
 
 procedure TFormMain.mnExportHousesDatClick(Sender: TObject);
 begin
-  gRes.Houses.ExportCSV(ExeDir + 'Export' + PathDelim + 'houses.dat.csv');
+  gRes.Houses.ExportCSV(UserDataDir + 'Export' + PathDelim + 'houses.dat.csv');
 end;
 
 
@@ -1025,7 +1025,7 @@ begin
   begin
     gResTexts.ForceDefaultLocale := True; //Use only eng for exported csv
     dateS := FormatDateTime('yyyy-mm-dd_hh-nn', Now);
-    gHands.ExportGameStatsToCSV(ExeDir + 'Export' + PathDelim + gGameParams.Name + '_' + dateS + '.csv',
+    gHands.ExportGameStatsToCSV(UserDataDir + 'Export' + PathDelim + gGameParams.Name + '_' + dateS + '.csv',
                             Format('Statistics for game at map ''%s'' on %s', [gGameParams.Name, dateS]));
     gResTexts.ForceDefaultLocale := False;
   end;
@@ -1048,7 +1048,7 @@ begin
   // You could possibly cheat in multiplayer by seeing what supplies your enemy has
   if (gGameApp.Game <> nil) and (not gGameApp.Game.Params.IsMultiPlayerOrSpec or MULTIPLAYER_CHEATS) then
   for I := 0 to gHands.Count - 1 do
-    gHands[I].Deliveries.Queue.ExportToFile(ExeDir + 'Player_' + IntToStr(I) + '_Deliver_List.txt');
+    gHands[I].Deliveries.Queue.ExportToFile(UserDataDir + 'Player_' + IntToStr(I) + '_Deliver_List.txt');
 end;
 
 
@@ -1498,7 +1498,7 @@ end;
 
 procedure TFormMain.ShowFolderPermissionError;
 begin
-  MessageDlg(Format(gResTexts[TX_GAME_FOLDER_PERMISSIONS_ERROR], [ExeDir]), mtError, [mbClose], 0);
+  MessageDlg(Format(gResTexts[TX_GAME_FOLDER_PERMISSIONS_ERROR], [UserDataDir]), mtError, [mbClose], 0);
 end;
 
 
@@ -1826,7 +1826,7 @@ end;
 
 //function TFormMain.ConfirmExport: Boolean;
 //begin
-//  Result := MessageDlg(Format(gResTexts[TX_FORM_EXPORT_CONFIRM_MSG], [ExeDir + 'Export']), mtWarning, [mbYes, mbNo], 0) = mrYes;
+//  Result := MessageDlg(Format(gResTexts[TX_FORM_EXPORT_CONFIRM_MSG], [UserDataDir + 'Export']), mtWarning, [mbYes, mbNo], 0) = mrYes;
 //end;
 
 
@@ -1837,7 +1837,7 @@ var
   crc: Int64;
   isValid: Boolean;
 begin
-  if not RunOpenDialog(OpenDialog1, '', ExeDir, 'KaM Remake statistics (*.csv)|*.csv') then
+  if not RunOpenDialog(OpenDialog1, '', UserDataDir, 'KaM Remake statistics (*.csv)|*.csv') then
     Exit;
 
   isValid := False;
@@ -2137,18 +2137,18 @@ end;
 
 procedure TFormMain.Debug_ExportMenuClick(Sender: TObject);
 begin
-  ForceDirectories(ExeDir + 'Export' + PathDelim);
-  gGameApp.MainMenuInterface.MyControls.SaveToFile(ExeDir + 'Export' + PathDelim + 'MainMenu.txt');
+  ForceDirectories(UserDataDir + 'Export' + PathDelim);
+  gGameApp.MainMenuInterface.MyControls.SaveToFile(UserDataDir + 'Export' + PathDelim + 'MainMenu.txt');
 end;
 
 
 procedure TFormMain.Debug_ExportUIPagesClick(Sender: TObject);
 begin
   if (gGameApp.Game <> nil) and (gGameApp.Game.ActiveInterface <> nil) then
-    gGameApp.Game.ActiveInterface.ExportPages(ExeDir + 'Export' + PathDelim)
+    gGameApp.Game.ActiveInterface.ExportPages(UserDataDir + 'Export' + PathDelim)
   else
   if gGameApp.MainMenuInterface <> nil then
-    gGameApp.MainMenuInterface.ExportPages(ExeDir + 'Export' + PathDelim);
+    gGameApp.MainMenuInterface.ExportPages(UserDataDir + 'Export' + PathDelim);
 end;
 
 

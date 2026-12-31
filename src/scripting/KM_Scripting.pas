@@ -1798,8 +1798,8 @@ begin
   try
     IFPS3DataToText(fByteCode, s);
     SL.Text := s;
-    ForceDirectories(ExeDir  + 'Export' + PathDelim);
-    SL.SaveToFile(ExeDir + 'Export' + PathDelim + 'script_DataText.txt');
+    ForceDirectories(UserDataDir + 'Export' + PathDelim);
+    SL.SaveToFile(UserDataDir + 'Export' + PathDelim + 'script_DataText.txt');
   finally
     SL.Free;
   end;
@@ -1815,8 +1815,8 @@ begin
   SL := TStringList.Create;
   try
     SL.Text := fScriptCode;
-    ForceDirectories(ExeDir  + 'Export' + PathDelim);
-    SL.SaveToFile(ExeDir + 'Export' + PathDelim + 'script_code.script');
+    ForceDirectories(UserDataDir + 'Export' + PathDelim);
+    SL.SaveToFile(UserDataDir + 'Export' + PathDelim + 'script_code.script');
   finally
     SL.Free;
   end;
@@ -1908,7 +1908,7 @@ begin
   end;
 
   //The log path can't be stored in the save since it might be in MapsMP or MapsDL on different clients
-  fErrorHandler.ScriptLogFile := ExeDir + ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT);
+  fErrorHandler.ScriptLogFile := GameAbsPath(ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT));
 end;
 
 

@@ -712,7 +712,7 @@ end;
 
 function TKMCampaignSavedData.GetCampaignProgressFilePath(): string;
 begin
-  Result := ExeDir + SAVES_CMP_FOLDER_NAME + PathDelim + fCampaignSpec.IdStr + '.xml';
+  Result := UserDataDir + SAVES_CMP_FOLDER_NAME + PathDelim + fCampaignSpec.IdStr + '.xml';
 end;
 
 
@@ -1136,7 +1136,7 @@ var
   t1: Cardinal;
   I: Integer;
 begin
-  campaignPath := ExeDir + CAMPAIGNS_FOLDER_NAME + PathDelim;
+  campaignPath := GameDataDir + CAMPAIGNS_FOLDER_NAME + PathDelim;
 
   if not DirectoryExists(campaignPath) then Exit;
 

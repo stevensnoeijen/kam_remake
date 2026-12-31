@@ -15,6 +15,9 @@ Fork of reyandme/kam_remake (`upstream`). Work happens on `origin` (stevensnoeij
 ## Build
 See `.claude/skills/fpc-build`. Linux: run `tools/patch-pascalscript.sh` once per checkout (after the submodule init), then `lazbuild KaM_Remake.lpi`.
 
+## PR gate
+Every PR must pass the `Build`, `Tests` and `Lint` checks (`.github/workflows/pr.yml`, scripts in `tools/ci/`) before merging: build with no new compiler warnings, smoke check, unit tests (`tools/ci/run-tests.sh`), `{$IFDEF}` balance and no original game assets. Details in `.claude/skills/ticket-workflow`.
+
 ## Conventions
 - Platform code goes behind `{$IFDEF ...}`. Don't break the Windows/Delphi paths; keep `{$IFDEF MSWINDOWS}` branches intact.
 - Units are named `KM_*.pas` with 2-space indentation. Match the surrounding style.

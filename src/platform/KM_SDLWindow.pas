@@ -43,19 +43,20 @@ type
     function IsFullscreen: Boolean;
     procedure Show;
     procedure Hide;
+    procedure Minimize;
     procedure SetWindowed(aWidth, aHeight, aLeft, aTop: Integer; aMaximized: Boolean);
     procedure SetWindowedCentered(aWidth, aHeight: Integer);
     procedure SetFullscreen(const aResolution: TKMScreenRes);
   end;
 
   function SDLGetRefreshRate(const aMode: TSDL_DisplayMode): Integer;
-  function SDLGetDesktopResolution: TKMScreenRes;
+  function SDLGetDesktopResolution(aDisplay: Integer = 0): TKMScreenRes;
   function SDLGetDisplaySizes: TKMPointArray;
 
 
 implementation
 uses
-  SysUtils,
+  SysUtils, Math,
   dglOpenGL,
   KM_CommonExceptions, KM_Defaults, KM_Log;
 
@@ -71,11 +72,11 @@ begin
 end;
 
 
-function SDLGetDesktopResolution: TKMScreenRes;
+function SDLGetDesktopResolution(aDisplay: Integer = 0): TKMScreenRes;
 var
   mode: TSDL_DisplayMode;
 begin
-  if SDL_GetDesktopDisplayMode(0, @mode) <> 0 then
+  if SDL_GetDesktopDisplayMode(aDisplay, @mode) <> 0 then
     raise EGameInitError.Create('Can''t read the display mode: ' + SDL_GetError);
 
   Result.Width := mode.w;
@@ -105,6 +106,10 @@ begin
 
   // Pixel format of the window depends on those, so they have to be set in advance
   SetContextAttributes;
+
+  // SDL would minimize the fullscreen window on any loss of focus. Window managers can take the focus away for a moment
+  // while the window goes fullscreen, so it would get minimized right away. See TKMSDLApplication.MinimizeInactive
+  SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, '0');
 
   fWindow := SDL_CreateWindow('KaM Remake', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, MENU_DESIGN_X, MENU_DESIGN_Y,
                               SDL_WINDOW_OPENGL or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN);
@@ -268,6 +273,12 @@ begin
 end;
 
 
+procedure TKMSDLWindow.Minimize;
+begin
+  SDL_MinimizeWindow(fWindow);
+end;
+
+
 procedure TKMSDLWindow.SetWindowed(aWidth, aHeight, aLeft, aTop: Integer; aMaximized: Boolean);
 begin
   SDL_SetWindowFullscreen(fWindow, 0);
@@ -300,22 +311,28 @@ end;
 
 procedure TKMSDLWindow.SetFullscreen(const aResolution: TKMScreenRes);
 var
+  display: Integer;
   desktop: TKMScreenRes;
-  mode: TSDL_DisplayMode;
+  mode, closest: TSDL_DisplayMode;
   res: Integer;
 begin
-  desktop := SDLGetDesktopResolution;
+  // Window goes fullscreen on the display it is on
+  display := Max(SDL_GetWindowDisplayIndex(fWindow), 0);
+  desktop := SDLGetDesktopResolution(display);
 
-  if (aResolution.Width = desktop.Width) and (aResolution.Height = desktop.Height)
-  and (aResolution.RefreshRate = desktop.RefreshRate) then
-    // There is no need to switch the display mode
+  FillChar(mode, SizeOf(mode), #0); // Rest of the fields mean "use the desktop ones"
+  mode.w := aResolution.Width;
+  mode.h := aResolution.Height;
+  mode.refresh_rate := aResolution.RefreshRate;
+
+  // There is no need to switch the display mode if it is the desktop one.
+  // Resolution is chosen from those of the main display, so other displays could be not capable of it
+  if ((aResolution.Width = desktop.Width) and (aResolution.Height = desktop.Height)
+    and (aResolution.RefreshRate = desktop.RefreshRate))
+  or (SDL_GetClosestDisplayMode(display, @mode, @closest) = nil) then
     res := SDL_SetWindowFullscreen(fWindow, SDL_WINDOW_FULLSCREEN_DESKTOP)
   else
   begin
-    FillChar(mode, SizeOf(mode), #0); // Rest of the fields mean "use the desktop ones"
-    mode.w := aResolution.Width;
-    mode.h := aResolution.Height;
-    mode.refresh_rate := aResolution.RefreshRate;
     SDL_SetWindowDisplayMode(fWindow, @mode);
     res := SDL_SetWindowFullscreen(fWindow, SDL_WINDOW_FULLSCREEN);
   end;

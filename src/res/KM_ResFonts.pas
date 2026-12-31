@@ -564,7 +564,7 @@ begin
 
   for F := Low(TKMFont) to High(TKMFont) do
   begin
-    fntPath := ExeDir + TKMFontSpec.FONTS_FOLDER + FontTypeName[F] + '.' + TKMFontSpec.DEFAULT_EXT;
+    fntPath := GameDataDir + TKMFontSpec.FONTS_FOLDER + FontTypeName[F] + '.' + TKMFontSpec.DEFAULT_EXT;
     fFontData[F].LoadFontX(fntPath, aLoadLevel);
     fFontData[F].GenerateTextures(FONT_INFO[F].TexMode);
     fFontData[F].Compact;
@@ -584,12 +584,12 @@ begin
   // We need to reload fonts to regenerate TexData
   for F := Low(TKMFont) to High(TKMFont) do
   begin
-    fntPath := ExeDir + TKMFontSpec.FONTS_FOLDER + FontTypeName[F] + '.' + TKMFontSpec.DEFAULT_EXT;
+    fntPath := GameDataDir + TKMFontSpec.FONTS_FOLDER + FontTypeName[F] + '.' + TKMFontSpec.DEFAULT_EXT;
     fFontData[F].LoadFontX(fntPath);
 
     {$IFNDEF USE_SDL2}
     for I := 0 to fFontData[F].AtlasCount - 1 do
-      fFontData[F].ExportAtlasBmp(ExeDir + 'Export' + PathDelim + 'Fonts' + PathDelim + FontTypeName[F] + IntToStr(I) + '.bmp', I);
+      fFontData[F].ExportAtlasBmp(UserDataDir + 'Export' + PathDelim + 'Fonts' + PathDelim + FontTypeName[F] + IntToStr(I) + '.bmp', I);
     {$ENDIF}
     fFontData[F].Compact;
   end;

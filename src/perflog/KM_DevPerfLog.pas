@@ -117,7 +117,7 @@ begin
   if SaveOnExit then
   begin
     DateTimeToString(s, 'yyyy-mm-dd_hh-nn-ss', Now); //2007-12-23 15-24-33
-    gPerfLogs.SaveToFile(ExeDir + 'logs' + PathDelim + 'performance_log_' + s + '.log');
+    gPerfLogs.SaveToFile(UserDataDir + 'Logs' + PathDelim + 'performance_log_' + s + '.log');
   end;
 
   for I := LOW_PERF_SECTION to High(TPerfSectionDev) do

@@ -115,6 +115,7 @@ type
     procedure LoadFromFile(const aPath: UnicodeString);
     procedure SaveToStreamObj(aStreamObj: TObject; const aPath: UnicodeString);
     procedure SaveToFile(const aPath: UnicodeString);
+    function GetCachePath: UnicodeString;
     function GetSize: TKMMapSize;
     function GetSizeText: String;
     function GetFavouriteMapPic: TKMPic;
@@ -236,7 +237,7 @@ end;
 constructor TKMMapInfo.Create(const aMapName: string; aStrictParsing: Boolean; aMapKind: TKMMapKind; aSilent: Boolean = False);
 begin
   Assert(aMapKind <> mkUnknown); // Do not allow to create 'unknown' maps with this constructor
-  Create(ExeDir + MAP_FOLDER_NAME[aMapKind] + PathDelim + aMapName + PathDelim, aMapName, aStrictParsing, aMapKind, aSilent);
+  Create(GameAbsPath(MAP_FOLDER_NAME[aMapKind]) + PathDelim + aMapName + PathDelim, aMapName, aStrictParsing, aMapKind, aSilent);
 end;
 
 
@@ -292,7 +293,7 @@ begin
   if not FileExists(datFile) then Exit;
 
   //Try loading info from cache, since map scanning is rather slow
-  LoadFromFile(fDir + fName + '.mi'); //Data will be empty if failed
+  LoadFromFile(GetCachePath); //Data will be empty if failed
 
   //We will scan map once again if anything has changed
   //In SP mode (non-strict) we check DAT CRC and version, that is enough
@@ -367,7 +368,9 @@ begin
 
     IsFavourite := gGameSettings.FavouriteMaps.Contains(fMapAndDatCRC);
 
-    SaveToFile(fDir + fName + '.mi'); //Save new cache file
+    if HasSeparateUserDir then
+      ForceDirectories(ExtractFilePath(GetCachePath));
+    SaveToFile(GetCachePath); //Save new cache file
   end;
 
   fInfoAmount := iaBase;
@@ -605,6 +608,15 @@ begin
       else
         Alliances[I,K] := atEnemy;
   end;
+end;
+
+
+// Map folders in the game data dir could be read-only, so then the cache is kept in the user dir
+function TKMMapInfo.GetCachePath: UnicodeString;
+begin
+  Result := fDir + fName + '.mi';
+  if HasSeparateUserDir then
+    Result := UserDataDir + 'MapsCache' + PathDelim + GameRelPath(Result);
 end;
 
 

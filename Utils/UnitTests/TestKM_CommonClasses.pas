@@ -61,6 +61,13 @@ type
     procedure TestSaveToStream;
   end;
 
+  // Save/load round-trips of the stream used by saves and the network
+  TestTKMemoryStreamBinary = class(TTestCase)
+  published
+    procedure TestRoundTrip;
+    procedure TestMarker;
+  end;
+
 implementation
 uses KM_CommonUtils;
 
@@ -260,10 +267,10 @@ end;
 
 procedure TestTKMPointList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.LoadFromStream(SaveStream);
@@ -272,7 +279,7 @@ begin
 
   //Single entry list
   FKMPointList.Add(KMPoint(7,8));
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.Clear;
@@ -284,7 +291,7 @@ begin
   //Filled list
   FKMPointList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointList.Clear;
@@ -296,8 +303,25 @@ begin
 end;
 
 procedure TestTKMPointList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, then the points
+    LoadStream.Write(KMPoint(1,2));
+    LoadStream.Write(KMPoint(3,4));
+    LoadStream.Position := 0;
+
+    FillDefaults; //Loading replaces the old contents
+    FKMPointList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointList.Count);
+    Check(KMSamePoint(FKMPointList[0], KMPoint(1,2)));
+    Check(KMSamePoint(FKMPointList[1], KMPoint(3,4)));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
 end;
 
 procedure TestTKMPointTagList.SetUp;
@@ -391,10 +415,10 @@ end;
 
 procedure TestTKMPointTagList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.LoadFromStream(SaveStream);
@@ -403,7 +427,7 @@ begin
 
   //Single entry list
   FKMPointTagList.Add(KMPoint(7,8), 1, 2);
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.Clear;
@@ -417,7 +441,7 @@ begin
   //Filled list
   FKMPointTagList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointTagList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointTagList.Clear;
@@ -433,8 +457,30 @@ begin
 end;
 
 procedure TestTKMPointTagList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, the points, all tags, all second tags
+    LoadStream.Write(KMPoint(1,2));
+    LoadStream.Write(KMPoint(3,4));
+    LoadStream.Write(Cardinal(10));
+    LoadStream.Write(Cardinal(11));
+    LoadStream.Write(Cardinal(20));
+    LoadStream.Write(Cardinal(21));
+    LoadStream.Position := 0;
+
+    FillDefaults;
+    FKMPointTagList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointTagList.Count);
+    Check(KMSamePoint(FKMPointTagList[1], KMPoint(3,4)));
+    Check((FKMPointTagList.Tag[0] = 10) and (FKMPointTagList.Tag[1] = 11));
+    Check((FKMPointTagList.Tag2[0] = 20) and (FKMPointTagList.Tag2[1] = 21));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
 end;
 
 procedure TestTKMPointDirList.SetUp;
@@ -499,10 +545,10 @@ end;
 
 procedure TestTKMPointDirList.TestSaveToStream;
 var
-  SaveStream: TKMemoryStream;
+  SaveStream: TKMemoryStreamBinary;
 begin
   //Empty list
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.LoadFromStream(SaveStream);
@@ -511,7 +557,7 @@ begin
 
   //Single entry list
   FKMPointDirList.Add(KMPointDir(7, 8, dirSW));
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.Clear;
@@ -523,7 +569,7 @@ begin
   //Filled list
   FKMPointDirList.Clear;
   FillDefaults;
-  SaveStream := TKMemoryStream.Create;
+  SaveStream := TKMemoryStreamBinary.Create;
   FKMPointDirList.SaveToStream(SaveStream);
   SaveStream.Position := 0;
   FKMPointDirList.Clear;
@@ -535,8 +581,87 @@ begin
 end;
 
 procedure TestTKMPointDirList.TestLoadFromStream;
+var
+  LoadStream: TKMemoryStreamBinary;
 begin
-  //
+  LoadStream := TKMemoryStreamBinary.Create;
+  try
+    LoadStream.Write(Integer(2)); //Count, then the points with direction
+    LoadStream.Write(KMPointDir(1, 2, dirE));
+    LoadStream.Write(KMPointDir(3, 4, dirSW));
+    LoadStream.Position := 0;
+
+    FillDefaults;
+    FKMPointDirList.LoadFromStream(LoadStream);
+    CheckEquals(2, FKMPointDirList.Count);
+    Check(KMSamePointDir(FKMPointDirList[0], KMPointDir(1, 2, dirE)));
+    Check(KMSamePointDir(FKMPointDirList[1], KMPointDir(3, 4, dirSW)));
+    Check(LoadStream.Position = LoadStream.Size, 'Unread data left in the stream');
+  finally
+    LoadStream.Free;
+  end;
+end;
+
+procedure TestTKMemoryStreamBinary.TestRoundTrip;
+var
+  S: TKMemoryStreamBinary;
+  I, Count: Integer;
+  A: AnsiString;
+  W: UnicodeString;
+begin
+  S := TKMemoryStreamBinary.Create;
+  try
+    S.Write(Integer(-123456));
+    S.WriteA('ansi');
+    S.WriteW('unicode ' + #$0416);
+    S.Write(Integer(3));
+    for I := 0 to 2 do
+      S.Write(I);
+
+    S.Position := 0;
+    S.Read(I);
+    CheckEquals(-123456, I);
+    S.ReadA(A);
+    Check(A = 'ansi');
+    S.ReadW(W);
+    Check(W = 'unicode ' + #$0416);
+    S.Read(Count);
+    CheckEquals(3, Count);
+    for Count := 0 to 2 do
+    begin
+      S.Read(I);
+      CheckEquals(Count, I);
+    end;
+    Check(S.Position = S.Size, 'Unread data left in the stream');
+  finally
+    S.Free;
+  end;
+end;
+
+procedure TestTKMemoryStreamBinary.TestMarker;
+var
+  S: TKMemoryStreamBinary;
+  Raised: Boolean;
+begin
+  S := TKMemoryStreamBinary.Create;
+  try
+    S.PlaceMarker('First');
+    S.Position := 0;
+    S.CheckMarker('First');
+    Check(S.Position = S.Size);
+
+    S.Position := 0;
+    Raised := False;
+    try
+      S.CheckMarker('Other');
+    except
+      on E: Exception do
+        Raised := True;
+    end;
+    Check(Raised, 'Wrong marker was accepted');
+  finally
+    S.Free;
+  end;
 end;
 
 initialization
@@ -544,5 +669,6 @@ initialization
   RegisterTest('CommonClasses', TestTKMPointList.Suite);
   RegisterTest('CommonClasses', TestTKMPointTagList.Suite);
   RegisterTest('CommonClasses', TestTKMPointDirList.Suite);
+  RegisterTest('CommonClasses', TestTKMemoryStreamBinary.Suite);
 end.
 

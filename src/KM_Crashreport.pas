@@ -71,8 +71,8 @@ procedure TKMCrashReport.AttachLoadedFiles(aAttachRNG: Boolean);
 begin
   if gGame.SaveFile = '' then Exit;
 
-  gLog.AddTime('Attaching game loaded file: ' + ExeDir + gGame.SaveFile);
-  AttachSaveFiles(ExeDir + gGame.SaveFile, aAttachRNG);
+  gLog.AddTime('Attaching game loaded file: ' + GameAbsPath(gGame.SaveFile));
+  AttachSaveFiles(GameAbsPath(gGame.SaveFile), aAttachRNG);
 end;
 
 
@@ -106,15 +106,15 @@ begin
   end;
 
   missionFile := gGame.Params.MissionFileRel;
-  path := ExtractFilePath(ExeDir + missionFile);
+  path := ExtractFilePath(GameAbsPath(missionFile));
 
   // Try to attach the dat+map
-  AttachFile(ExeDir + missionFile);
-  AttachFile(ExeDir + ChangeFileExt(missionFile, '.map'));
-  AttachFile(ExeDir + ChangeFileExt(missionFile, '.txt'));
+  AttachFile(GameAbsPath(missionFile));
+  AttachFile(GameAbsPath(ChangeFileExt(missionFile, '.map')));
+  AttachFile(GameAbsPath(ChangeFileExt(missionFile, '.txt')));
 
   // Try to add main script file and all other scripts, because they could be included
-  if FileExists(ExeDir + ChangeFileExt(missionFile, '.script')) then
+  if FileExists(GameAbsPath(ChangeFileExt(missionFile, '.script'))) then
   begin
     if FindFirst(path + '*.script', faAnyFile - faDirectory, searchRec) = 0 then
     try

@@ -277,7 +277,7 @@ begin
   {$IFDEF WDC}
   for I := Low(CUSTOM_CURSORS) to High(CUSTOM_CURSORS) do
   begin
-    path := PChar(ExeDir + 'data' + PathDelim + 'cursors' + PathDelim + CUSTOM_CUR_FILENAME[I]);
+    path := PChar(GameDataDir + 'data' + PathDelim + 'cursors' + PathDelim + CUSTOM_CUR_FILENAME[I]);
     h := LoadImage(0,
                path,
                IMAGE_CURSOR,
