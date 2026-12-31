@@ -30,3 +30,4 @@ See `.claude/skills/fpc-build`. Linux: `lazbuild KaM_Remake.lpi` (once FPC/Lazar
 
 ## Ticket workflow
 Issues on stevensnoeijen/kam_remake carry `phase:`, `area:`, `model:`, `effort:` and `size:` labels. The Roadmap issue lists the dependency order. Each ticket gets its own worktree, branch and PR. See `.claude/skills/ticket-workflow`.
+Rules: max 2 tickets in progress; every ticket is labelled `verify:auto` (auto-merge after build + reviewer) or `verify:user` (PR stays open with "How to verify" and the user is notified); dependent work stacks on unmerged `verify:user` PRs; keep going until no tickets are left.
