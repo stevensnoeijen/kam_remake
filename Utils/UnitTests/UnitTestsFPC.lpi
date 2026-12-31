@@ -34,8 +34,8 @@
       <Filename Value="../../lib/unittests/UnitTestsFPC"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="../../src;../.."/>
-      <OtherUnitFiles Value="fpc;../../src;../../src/common;../../src/utils;../../src/utils/io;../../src/net"/>
+      <IncludeFiles Value="../../src;../..;../../src/ext/pascalscript_submodule/Source"/>
+      <OtherUnitFiles Value="fpc;../../src;../../src/common;../../src/utils;../../src/utils/io;../../src/net;../../src/ext/pascalscript_submodule/Source"/>
       <UnitOutputDirectory Value="../../lib/unittests"/>
     </SearchPaths>
     <Parsing>

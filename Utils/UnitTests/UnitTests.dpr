@@ -13,6 +13,7 @@ uses
   TextTestRunner,
   TestKM_CommonClasses in 'TestKM_CommonClasses.pas',
   TestKM_CommonUtils in 'TestKM_CommonUtils.pas',
+  TestKM_PascalScript in 'TestKM_PascalScript.pas',
   TestKM_Points in 'TestKM_Points.pas',
   TestKM_Utils in 'TestKM_Utils.pas';
 
