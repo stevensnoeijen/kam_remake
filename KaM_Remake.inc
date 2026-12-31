@@ -73,6 +73,8 @@
 
 // Allows to skip secure authentication unit (KM_NetAuthSecure) if you dont have it
 {.$DEFINE DBG_SKIP_SECURE_AUTH}
+// KM_NetAuthSecure.pas is not published, so FPC builds always use the unsecure stand-in
+{$IFDEF FPC} {$DEFINE DBG_SKIP_SECURE_AUTH} {$ENDIF}
 
 // Enable perflog (should be disabled for release / release candidate versions)
 {.$DEFINE DBG_PERFLOG}

@@ -96,6 +96,10 @@ type
     function AddOrFindChild(const aChildNodeName: string): TKMXmlNode;
     function HasAttribute(const AttrName: String): Boolean; {$IFDEF WDC}reintroduce;{$ENDIF}
     function HasChild(const Name: String): Boolean; {$IFDEF WDC}reintroduce;{$ENDIF}
+    {$IFDEF FPC}
+    procedure Clear; // Same as VerySimple TXmlNode.Clear: removes children and attributes
+    procedure SetAttribute(const AttrName: String; const AttrValue: TKMSimpleVariant); reintroduce;
+    {$ENDIF}
     property Attributes[const AttrName: String]: TKMSimpleVariant read GetAttrib write SetAttrib;
     property ChildsCount: Integer read GetChildsCount;
     property Childs[const aIndex: Integer]: TKMXmlNode read GetChild;
@@ -175,7 +179,10 @@ begin
     // When no file exists we create an empty XML and let caller handle it
     // e.g. by reading default values from it
     if FileExists(aFilename) then
+    begin
+      FreeAndNil(fDocument); // ReadXMLFile creates a new one
       ReadXMLFile(fDocument, aFilename);
+    end;
   {$ENDIF}
 
   // Set document Version and Encoding again
@@ -190,7 +197,10 @@ begin
       fRoot := TKMXmlNode(fDocument.ChildNodes.Add(aRoot));
   {$ENDIF}
   {$IFDEF FPC}
-    fRoot := TKMXmlNode(fDocument.DocumentElement.FindNode(aRoot));
+    // The loaded document is a new object, root is its document element
+    fRoot := nil;
+    if (fDocument.DocumentElement <> nil) and (fDocument.DocumentElement.NodeName = UTF8Decode(aRoot)) then
+      fRoot := TKMXmlNode(fDocument.DocumentElement);
 
     // Create root if it's missing, so that XML could be processed and default parameters created
     if fRoot = nil then
@@ -243,6 +253,10 @@ begin
   {$IFDEF WDC}
   Result := TKMXmlNode(inherited AddChild(Name));
   {$ENDIF}
+  {$IFDEF FPC}
+  Result := TKMXmlNode(OwnerDocument.CreateElement(Name));
+  AppendChild(Result);
+  {$ENDIF}
 end;
 
 
@@ -250,6 +264,9 @@ function TKMXmlNode.FindNode(const Name: String): TKMXmlNode;
 begin
   {$IFDEF WDC}
   Result := TKMXmlNode(ChildNodes.Find(Name));
+  {$ENDIF}
+  {$IFDEF FPC}
+  Result := TKMXmlNode(inherited FindNode(Name));
   {$ENDIF}
 end;
 
@@ -269,13 +286,31 @@ begin
   {$IFDEF WDC}
   Result := inherited HasAttribute(AttrName);
   {$ENDIF}
+  {$IFDEF FPC}
+  Result := inherited HasAttribute(AttrName);
+  {$ENDIF}
 end;
+
+
+{$IFDEF FPC}
+procedure TKMXmlNode.Clear;
+begin
+  while FirstChild <> nil do
+    RemoveChild(FirstChild).Free;
+
+  while TDOMElement(Self).Attributes.Length > 0 do
+    RemoveAttributeNode(TDOMAttr(TDOMElement(Self).Attributes[0])).Free;
+end;
+{$ENDIF}
 
 
 function TKMXmlNode.HasChild(const Name: String): Boolean;
 begin
   {$IFDEF WDC}
   Result := inherited HasChild(Name);
+  {$ENDIF}
+  {$IFDEF FPC}
+  Result := FindNode(Name) <> nil;
   {$ENDIF}
 end;
 
@@ -290,6 +325,9 @@ begin
   sv := inherited GetAttr(AttrName);
   Result.fValue := sv.AsString;
   {$ENDIF}
+  {$IFDEF FPC}
+  Result.fValue := UTF8Encode(GetAttribute(UTF8Decode(AttrName)));
+  {$ENDIF}
 end;
 
 
@@ -298,12 +336,26 @@ begin
   {$IFDEF WDC}
   inherited SetAttr(AttrName, AttrValue.ToSimpleVariant);
   {$ENDIF}
+  {$IFDEF FPC}
+  inherited SetAttribute(UTF8Decode(AttrName), UTF8Decode(AttrValue.fValue));
+  {$ENDIF}
 end;
+
+
+{$IFDEF FPC}
+procedure TKMXmlNode.SetAttribute(const AttrName: String; const AttrValue: TKMSimpleVariant);
+begin
+  SetAttrib(AttrName, AttrValue);
+end;
+{$ENDIF}
 
 
 function TKMXmlNode.GetChildsCount: Integer;
 begin
   {$IFDEF WDC}
+  Result := ChildNodes.Count;
+  {$ENDIF}
+  {$IFDEF FPC}
   Result := ChildNodes.Count;
   {$ENDIF}
 end;
@@ -312,6 +364,9 @@ end;
 function TKMXmlNode.GetChild(const aIndex: Integer): TKMXmlNode;
 begin
   {$IFDEF WDC}
+  Result := TKMXmlNode(ChildNodes[aIndex]);
+  {$ENDIF}
+  {$IFDEF FPC}
   Result := TKMXmlNode(ChildNodes[aIndex]);
   {$ENDIF}
 end;

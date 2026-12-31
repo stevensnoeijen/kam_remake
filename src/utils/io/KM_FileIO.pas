@@ -9,7 +9,7 @@ uses
   {$IFDEF MSWindows} Windows, ShellAPI, {$ENDIF}
   {$IFDEF Unix} LCLType, {$ENDIF}
   Classes, SysUtils
-  {$IFDEF WDC}, KM_WorkerThread{$ENDIF}
+  , KM_WorkerThread
   , KM_CommonTypes;
 
   //Read text file into ANSI string (scripts, locale texts)
@@ -25,9 +25,8 @@ uses
   procedure KMCopyFile(const aSrc, aDest: UnicodeString; aOverwrite: Boolean); overload;
 
   //{$IF DEFINED(WDC) OR (FPC_FULLVERSION >= 30200)}
-  {$IFDEF WDC}
+  
   procedure KMCopyFileAsync(const aSrc, aDest: UnicodeString; aOverwrite: Boolean; aWorkerThread: TKMWorkerThread);
-  {$ENDIF}
 
   procedure KMDeleteFileToBin(const aPath: UnicodeString);
   procedure KMDeleteFile(aFilePath: string; aDeleteToBin: Boolean = False);
@@ -179,7 +178,6 @@ begin
 end;
 
 
-{$IFDEF WDC}
 procedure KMCopyFileAsync(const aSrc, aDest: UnicodeString; aOverwrite: Boolean; aWorkerThread: TKMWorkerThread);
 begin
   {$IFDEF WDC}
@@ -191,7 +189,6 @@ begin
   KMCopyFile(aSrc, aDest, aOverwrite);
   {$ENDIF}
 end;
-{$ENDIF}
 
 
 procedure KMDeleteFileToBin(const aPath: UnicodeString);

@@ -16,10 +16,28 @@ type
   end;
   {$ENDIF}
 
+  {$IFNDEF WDC}
+  // TODO: FPC 3.2.2 has no anonymous methods, so there is no background worker.
+  // Callers run their work synchronously, this stub only keeps the interface
+  TKMWorkerThread = class
+  public
+    fSynchronousExceptionMode: Boolean;
+    procedure WaitForAllWorkToComplete;
+  end;
+
+
+  TKMWorkerThreadHolder = class
+  private
+    fWorkerThread: TKMWorkerThread;
+    function GetWorkerThread: TKMWorkerThread;
+  public
+    constructor Create(const aThreadName: String);
+    destructor Destroy; override;
+
+    property Worker: TKMWorkerThread read GetWorkerThread;
+  end;
+  {$ELSE}
   TKMWorkerThread = class(TThread)
-  // FPC 3.2.2 still has problems with TProc and TProc<>
-  // Hence the simplest solution is to excelude this utility unit from DedicatedServer projects
-  {$IFDEF WDC}
   private
     fWorkerThreadName: string;
     fWorkCompleted: Boolean;
@@ -42,14 +60,12 @@ type
     procedure QueueWorkAndLog(aProc: TProc; aTaskName: string = '');
 
     procedure WaitForAllWorkToComplete;
-  {$ENDIF}
   end;
 
 
   // Holder of WorkerThread
   // It should manage its state and recreate an instance if needed
   TKMWorkerThreadHolder = class
-  {$IFDEF WDC}
   private
     fWorkerThreadName: string;
     fWorkerThread: TKMWorkerThread;
@@ -59,8 +75,8 @@ type
     destructor Destroy; override;
 
     property Worker: TKMWorkerThread read GetWorkerThread write fWorkerThread;
-  {$ENDIF}
   end;
+  {$ENDIF}
 
 
 implementation
@@ -291,6 +307,34 @@ begin
     // Create new one instead
     fWorkerThread := TKMWorkerThread.Create(fWorkerThreadName);
   end;
+
+  Result := fWorkerThread;
+end;
+{$ELSE}
+procedure TKMWorkerThread.WaitForAllWorkToComplete;
+begin
+  // Nothing to wait for, all work is done synchronously
+end;
+
+
+constructor TKMWorkerThreadHolder.Create(const aThreadName: String);
+begin
+  inherited Create;
+end;
+
+
+destructor TKMWorkerThreadHolder.Destroy;
+begin
+  FreeAndNil(fWorkerThread);
+
+  inherited;
+end;
+
+
+function TKMWorkerThreadHolder.GetWorkerThread: TKMWorkerThread;
+begin
+  if fWorkerThread = nil then
+    fWorkerThread := TKMWorkerThread.Create;
 
   Result := fWorkerThread;
 end;

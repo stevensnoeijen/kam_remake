@@ -241,8 +241,8 @@ uses
   Types,
   {$IFDEF WDC}
   IOUtils,
-  StrUtils,
   {$ENDIF}
+  StrUtils,
   KromUtils,
   {$IFDEF LOAD_GAME_RES_ASYNC}
 

@@ -1443,10 +1443,6 @@ end;
 
 procedure TKMArmyVectorField.Paint();
 {$IFDEF DEBUG_ArmyVectorField}
-type
-  TKMGetVectorItem = reference to function(const aIdx: Word): Word;
-
-
   function FindGroup(aG: TKMUnitGroup): Boolean;
   var
     K: Integer;
@@ -1476,7 +1472,14 @@ var
   P1,P2,P3,P4: TKMPoint;
   G: TKMUnitGroup;
   H: TKMHouse;
-  getVecItem: TKMGetVectorItem;
+
+  function getVecItem(aIdx: Word): Word;
+  begin
+    if OVERLAY_AI_VEC_FLD_ENEM then
+      Result := fDbgVector[Team].VectorFields[SelectedIdx,aIdx].Enemy
+    else
+      Result := fDbgVector[Team].VectorFields[SelectedIdx,aIdx].RallyPoint;
+  end;
 {$ENDIF}
 begin
   {$IFDEF DEBUG_ArmyVectorField}
@@ -1528,19 +1531,6 @@ begin
   end
   else if (OVERLAY_AI_VEC_FLD_ENEM OR OVERLAY_AI_VEC_FLD_ALLY) AND (SelectedIdx > -1) AND (length(fDbgVector[Team].CCT) > SelectedIdx) then
   begin
-    getVecItem := function(const aIdx: Word): Word
-    begin
-      Result := fDbgVector[Team].VectorFields[SelectedIdx,aIdx].RallyPoint;
-    end;
-
-    if OVERLAY_AI_VEC_FLD_ENEM then
-    begin
-      getVecItem := function(const aIdx: Word): Word
-      begin
-        Result := fDbgVector[Team].VectorFields[SelectedIdx,aIdx].Enemy;
-      end;
-    end;
-
     with fDbgVector[Team] do
     begin
       //Opacity := 0;

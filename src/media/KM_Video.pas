@@ -11,7 +11,7 @@ uses
   ;
 
 type
-  TKMVideoPlayerCallback = reference to procedure;
+  TKMVideoPlayerCallback = {$IFDEF WDC} reference to procedure; {$ELSE} procedure of object; {$ENDIF}
 
   TKMVideoFileKind = (
     vfkNone,
@@ -97,7 +97,7 @@ var
 
 implementation
 uses
-  System.Math,
+  Math,
   dglOpenGL,
   KM_Render, KM_RenderTypes, KM_RenderUI, KM_ResLocales,
   KM_GameApp, KM_GameSettings,

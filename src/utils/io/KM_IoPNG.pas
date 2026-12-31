@@ -1,10 +1,16 @@
 unit KM_IoPNG;
 {$I KaM_Remake.inc}
+// Delphi uses PNGImage, FPC on Windows uses BGRABitmap, FPC elsewhere uses the FPC fcl-image units
+// (the bundled BGRABitmap does not compile with Lazarus 3.0 on Unix)
+{$IFDEF FPC}
+  {$IFDEF MSWINDOWS} {$DEFINE USE_BGRA} {$ELSE} {$DEFINE USE_FCLIMAGE} {$ENDIF}
+{$ENDIF}
 interface
 uses
   KM_CommonTypes,
   {$IFDEF WDC} PNGImage; {$ENDIF}
-  {$IFDEF FPC} BGRABitmap, BGRABitmapTypes; {$ENDIF}
+  {$IFDEF USE_BGRA} BGRABitmap, BGRABitmapTypes; {$ENDIF}
+  {$IFDEF USE_FCLIMAGE} FPImage, FPReadPNG, FPWritePNG; {$ENDIF}
 
 
   procedure SaveToPng(aWidth, aHeight: Word; const aPixelData: TKMCardinalArray; const aFilename: UnicodeString);
@@ -19,7 +25,12 @@ uses
 procedure SaveToPng(aWidth, aHeight: Word; const aPixelData: TKMCardinalArray; const aFilename: UnicodeString);
 var
   {$IFDEF WDC} Png: PNGImage.TPngImage; {$ENDIF}
-  {$IFDEF FPC} Png: TBGRABitmap; {$ENDIF}
+  {$IFDEF USE_BGRA} Png: TBGRABitmap; {$ENDIF}
+  {$IFDEF USE_FCLIMAGE}
+  Png: TFPMemoryImage;
+  Writer: TFPWriterPNG;
+  C: TFPColor;
+  {$ENDIF}
   I, K: Integer;
   T: Cardinal;
 begin
@@ -41,7 +52,7 @@ begin
       Png.Free;
     end;
   {$ENDIF}
-  {$IFDEF FPC}
+  {$IFDEF USE_BGRA}
     Png := TBGRABitmap.Create(aWidth, aHeight, BGRABlack);
     try
       for I := 0 to aHeight - 1 do
@@ -58,6 +69,31 @@ begin
       Png.Free;
     end;
   {$ENDIF}
+  {$IFDEF USE_FCLIMAGE}
+    Png := TFPMemoryImage.Create(aWidth, aHeight);
+    Writer := TFPWriterPNG.Create;
+    try
+      //Alpha is ignored, same as with BGRABitmap
+      Writer.UseAlpha := False;
+      Writer.WordSized := False;
+
+      for I := 0 to aHeight - 1 do
+      for K := 0 to aWidth - 1 do
+      begin
+        T := aPixelData[I * aWidth + K];
+        C.Red := (T and $FF) * $101;
+        C.Green := ((T shr 8) and $FF) * $101;
+        C.Blue := ((T shr 16) and $FF) * $101;
+        C.Alpha := alphaOpaque;
+        Png.Colors[K, I] := C;
+      end;
+
+      Png.SaveToFile(aFilename, Writer);
+    finally
+      Writer.Free;
+      Png.Free;
+    end;
+  {$ENDIF}
 end;
 
 
@@ -67,8 +103,12 @@ var
   Png: TPngImage;
   T: Byte;
   {$ENDIF}
-  {$IFDEF FPC}
+  {$IFDEF USE_BGRA}
   Png: TBGRABitmap;
+  {$ENDIF}
+  {$IFDEF USE_FCLIMAGE}
+  Png: TFPMemoryImage;
+  C: TFPColor;
   {$ENDIF}
   I, K: Integer;
 begin
@@ -108,7 +148,7 @@ begin
 
     Png.Free;
   {$ENDIF}
-  {$IFDEF FPC}
+  {$IFDEF USE_BGRA}
     Png := TBGRABitmap.Create(aFile);
 
     aWidth := Png.Width;
@@ -120,6 +160,26 @@ begin
                                       (cardinal(Png.GetPixel(I,K).blue) shl 16) or (cardinal(Png.GetPixel(I,K).alpha) shl 24);
 
     Png.Free;
+  {$ENDIF}
+  {$IFDEF USE_FCLIMAGE}
+    Png := TFPMemoryImage.Create(0, 0);
+    try
+      Png.LoadFromFile(aFile);
+
+      aWidth := Png.Width;
+      aHeight := Png.Height;
+      SetLength(aPixelData, Png.Width * Png.Height);
+
+      for K := 0 to Png.Height - 1 do
+      for I := 0 to Png.Width - 1 do
+      begin
+        C := Png.Colors[I, K];
+        aPixelData[K * Png.Width + I] := Cardinal(C.Red shr 8) or (Cardinal(C.Green shr 8) shl 8) or
+                                         (Cardinal(C.Blue shr 8) shl 16) or (Cardinal(C.Alpha shr 8) shl 24);
+      end;
+    finally
+      Png.Free;
+    end;
   {$ENDIF}
 end;
 
