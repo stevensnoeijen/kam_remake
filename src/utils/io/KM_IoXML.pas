@@ -174,10 +174,49 @@ begin
 end;
 
 
+{$IFDEF FPC}
+// Strip only XML whitespace (space, tab, CR, LF). Trim would also strip NUL and other control characters,
+// so a zeroed or corrupt file would look empty instead of raising
+function TrimXmlSpace(const aText: AnsiString): AnsiString;
+var
+  First, Last: Integer;
+begin
+  First := 1;
+  Last := Length(aText);
+  while (First <= Last) and (aText[First] in [' ', #9, #10, #13]) do
+    Inc(First);
+  while (Last >= First) and (aText[Last] in [' ', #9, #10, #13]) do
+    Dec(Last);
+  Result := Copy(aText, First, Last - First + 1);
+end;
+
+
+// True if the text holds only whitespace, an optional UTF-8 BOM and an optional XML declaration
+function IsXmlTextEmpty(const aText: AnsiString): Boolean;
+var
+  S: AnsiString;
+  DeclEnd: Integer;
+begin
+  S := TrimXmlSpace(aText);
+  if Copy(S, 1, 3) = #$EF#$BB#$BF then
+    S := TrimXmlSpace(Copy(S, 4, MaxInt));
+  // Only an XML declaration (<?xml ... ?>) followed by whitespace counts as empty, any other markup is content
+  if (Copy(S, 1, 5) = '<?xml') and (Length(S) > 5) and (S[6] in [' ', #9, #10, #13]) then
+  begin
+    DeclEnd := Pos('?>', S);
+    if DeclEnd > 0 then
+      S := TrimXmlSpace(Copy(S, DeclEnd + 2, MaxInt));
+  end;
+  Result := S = '';
+end;
+{$ENDIF}
+
+
 procedure TKMXmlDocument.LoadFromFile(const aFilename: string; aRoot: string  = 'Root'; aReadOnly: Boolean = True);
 {$IFDEF FPC}
 var
   stream: TFileStream;
+  content: AnsiString;
 {$ENDIF}
 begin
   {$IFDEF WDC}
@@ -194,11 +233,18 @@ begin
       FreeAndNil(fDocument);
       stream := TFileStream.Create(aFilename, fmOpenRead or fmShareDenyWrite);
       try
-        // ReadXMLFile raises on an empty file
+        content := '';
+        SetLength(content, stream.Size);
         if stream.Size > 0 then
-          ReadXMLFile(fDocument, stream) // Creates a new document
+          stream.ReadBuffer(content[1], stream.Size);
+        // ReadXMLFile raises on empty, whitespace-only and declaration-only files, so treat them as empty
+        if IsXmlTextEmpty(content) then
+          fDocument := TKMXmlDomDocument.Create
         else
-          fDocument := TKMXmlDomDocument.Create;
+        begin
+          stream.Position := 0;
+          ReadXMLFile(fDocument, stream); // Creates a new document
+        end;
       finally
         stream.Free;
       end;
