@@ -494,7 +494,7 @@ begin
 
   for I := 0 to fTexSizeY - 1 do
   for K := 0 to fTexSizeX - 1 do
-    pngData[I * fTexSizeX + K] := PCardinal(Cardinal(@fAtlases[aIndex].TexData[0]) + (I * fTexSizeX + K) * 4)^;
+    pngData[I * fTexSizeX + K] := PCardinal(PtrUInt(@fAtlases[aIndex].TexData[0]) + (I * fTexSizeX + K) * 4)^;
 
   SaveToPng(pngWidth,pngHeight, pngData, aFilename);
 end;
