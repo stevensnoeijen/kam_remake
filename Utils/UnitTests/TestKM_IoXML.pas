@@ -21,6 +21,8 @@ type
     procedure TestDeclarationAndWhitespaceFile;
     procedure TestDeclarationWithBomFile;
     procedure TestRootElementStillParsed;
+    procedure TestBomWithContentFile;
+    procedure TestZeroedFileRaises;
   end;
 
 implementation
@@ -106,6 +108,7 @@ end;
 procedure TestKMIoXML.TestRootElementStillParsed;
 var
   Doc: TKMXmlDocument;
+  Item: TKMXmlNode;
 begin
   // Real content must still be read, not treated as empty
   WriteFile('<?xml version="1.0" encoding="UTF-8"?>'#13#10'<Root><Item>5</Item></Root>');
@@ -113,10 +116,57 @@ begin
   try
     Doc.LoadFromFile(fFileName);
     Check(Doc.Root <> nil, 'Root is missing');
-    Check(Doc.Root.ChildNodes.Count > 0, 'Child elements were not loaded');
+    Item := Doc.Root.FindNode('Item');
+    Check(Item <> nil, 'Item was not loaded');
+    if Item <> nil then
+      CheckEqualsString('5', Item.FirstChild.NodeValue, 'Item value');
   finally
     Doc.Free;
   end;
+end;
+
+
+procedure TestKMIoXML.TestBomWithContentFile;
+var
+  Doc: TKMXmlDocument;
+  Item: TKMXmlNode;
+begin
+  // A BOM before real content must not turn the file into an empty one
+  WriteFile(#$EF#$BB#$BF'<?xml version="1.0" encoding="UTF-8"?>'#13#10'<Root><Item>5</Item></Root>');
+  Doc := TKMXmlDocument.Create;
+  try
+    Doc.LoadFromFile(fFileName);
+    Check(Doc.Root <> nil, 'Root is missing');
+    Item := Doc.Root.FindNode('Item');
+    Check(Item <> nil, 'Item was not loaded');
+    if Item <> nil then
+      CheckEqualsString('5', Item.FirstChild.NodeValue, 'Item value');
+  finally
+    Doc.Free;
+  end;
+end;
+
+
+procedure TestKMIoXML.TestZeroedFileRaises;
+var
+  Doc: TKMXmlDocument;
+  Raised: Boolean;
+begin
+  // A zeroed (corrupt) file is not whitespace, so it must still raise instead of loading as empty
+  WriteFile(StringOfChar(#0, 16));
+  Doc := TKMXmlDocument.Create;
+  Raised := False;
+  try
+    try
+      Doc.LoadFromFile(fFileName);
+    except
+      on E: Exception do
+        Raised := True;
+    end;
+  finally
+    Doc.Free;
+  end;
+  Check(Raised, 'Zeroed file was loaded without an error');
 end;
 
 
