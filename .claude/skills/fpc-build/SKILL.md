@@ -4,7 +4,7 @@ description: Build and run KaM Remake with FPC/Lazarus on Linux or for Android (
 ---
 # FPC build
 ## Linux x86_64 (LCL/GTK2)
-Verified with FPC 3.2.2 and Lazarus 3.0 (prereqs: `fpc`, `lazbuild`, `libsdl2-dev`, `libopenal-dev`, `libvorbis-dev`):
+Verified with FPC 3.2.2 and Lazarus 3.0 (prereqs: `fpc`, `lazbuild`, `libsdl2-dev`, `libopenal-dev`, `libvorbis-dev`; at runtime music also needs `libmpg123-0`):
 
 ```sh
 git submodule update --init src/ext/pascalscript_submodule

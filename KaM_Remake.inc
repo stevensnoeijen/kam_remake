@@ -71,6 +71,11 @@
   {$WARN DUPLICATES_IGNORED ERROR}    // W1051 Duplicate symbol names in namespace. Using '%s.%s' found in %s. Ignoring duplicate in %s
 {$ENDIF}
 
+// Play music through OpenAL (libvorbisfile and libmpg123) instead of the Windows-only BASS
+// Always used on Linux and Android, can be enabled on Windows too
+{.$DEFINE USE_OPENAL_MUSIC}
+{$IFDEF UNIX} {$DEFINE USE_OPENAL_MUSIC} {$ENDIF}
+
 // Allows to skip secure authentication unit (KM_NetAuthSecure) if you dont have it
 {.$DEFINE DBG_SKIP_SECURE_AUTH}
 // KM_NetAuthSecure.pas is not published, so FPC builds always use the unsecure stand-in
