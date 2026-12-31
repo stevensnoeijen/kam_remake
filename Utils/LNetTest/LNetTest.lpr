@@ -270,14 +270,24 @@ begin
 end;
 
 
+// A string on the wire: 2 byte length, then the ANSI chars
+function WireStr(const aText: AnsiString): string;
+var
+  I: Integer;
+begin
+  Result := IntToHex(Lo(Word(Length(aText))), 2) + ' ' + IntToHex(Hi(Word(Length(aText))), 2);
+  for I := 1 to Length(aText) do
+    Result := Result + ' ' + IntToHex(Ord(aText[I]), 2);
+end;
+
+
 // Raw bytes are written out as literals: this is what a 32-bit Windows (Overbyte) build sends
 procedure TestWireFormat;
 const
   // [packet count] [sender=-4] [recipient=15] [length] [kind] [data]
-  // mkNetProtocolVersion 'r16300', then mkServerName 'Srv', then mkIndexOnServer 15
-  SERVER_HELLO = '03 '
-    + 'FC FF 0F 00 09 00 07 06 00 72 31 36 33 30 30 '
-    + 'FC FF 0F 00 06 00 09 03 00 53 72 76 '
+  // mkNetProtocolVersion, then mkServerName 'Srv', then mkIndexOnServer 15
+  VERSION_HEADER = '03 FC FF 0F 00 %s 00 07 '; // %s: length of the kind byte and the revision string
+  AFTER_VERSION = ' FC FF 0F 00 06 00 09 03 00 53 72 76 '
     + 'FC FF 0F 00 03 00 04 0F 00';
   // [sender=15] [recipient=-4] [length=7] mkJoinRoom, room -1 (4 bytes), game revision 16487 (2 bytes)
   CLIENT_JOIN = '0F 00 FC FF 07 00 0A FF FF FF FF 67 40';
@@ -290,8 +300,11 @@ var
   I: Integer;
   big: TBytes;
   start: QWord;
+  hello: string;
 begin
   WriteLn('Wire format');
+  hello := Format(VERSION_HEADER, [IntToHex(3 + Length(NET_PROTOCOL_REVISON), 2)])
+    + WireStr(NET_PROTOCOL_REVISON) + AFTER_VERSION;
 
   sink := TRawSink.Create;
   rawClient := TKMNetClientLNet.Create;
@@ -306,7 +319,7 @@ begin
     rawClient.UpdateStateIdle;
     Tick;
   end;
-  Check(Hex(sink.Bytes) = SERVER_HELLO, 'server greeting: ' + Hex(sink.Bytes));
+  Check(Hex(sink.Bytes) = hello, 'server greeting: ' + Hex(sink.Bytes));
   rawClient.Disconnect;
   Pump(100);
   rawClient.Free;
@@ -511,10 +524,11 @@ end;
 
 procedure TestDiscoveryBytes;
 const
-  // Strings are a 2 byte length followed by ANSI chars
-  SCAN_PACKET = '0A 00 4B 61 4D 20 52 65 6D 61 6B 65 06 00 72 31 36 33 30 30 04 00 73 63 61 6E';
-  // ... 'announce', game port 56790, server name 'Srv'
-  ANNOUNCE_PACKET = '0A 00 4B 61 4D 20 52 65 6D 61 6B 65 06 00 72 31 36 33 30 30 08 00 61 6E 6E 6F 75 6E 63 65 D6 DD 03 00 53 72 76';
+  // Both start with 'KaM Remake' and the protocol revision
+  MAGIC = '0A 00 4B 61 4D 20 52 65 6D 61 6B 65 ';
+  SCAN_TAIL = ' 04 00 73 63 61 6E'; // 'scan'
+  // 'announce', game port 56790, server name 'Srv'
+  ANNOUNCE_TAIL = ' 08 00 61 6E 6E 6F 75 6E 63 65 D6 DD 03 00 53 72 76';
 var
   sink: TUdpSink;
   raw: TKMNetUDPLNet;
@@ -536,7 +550,7 @@ begin
     raw.UpdateStateIdle;
     Sleep(5);
   end;
-  Check(Hex(sink.Bytes) = SCAN_PACKET, 'scan packet: ' + Hex(sink.Bytes));
+  Check(Hex(sink.Bytes) = MAGIC + WireStr(NET_PROTOCOL_REVISON) + SCAN_TAIL, 'scan packet: ' + Hex(sink.Bytes));
   request := sink.Bytes;
   scan.Free;
   raw.Free;
@@ -555,7 +569,7 @@ begin
     raw.UpdateStateIdle;
     Sleep(5);
   end;
-  Check(Hex(sink.Bytes) = ANNOUNCE_PACKET, 'announce packet: ' + Hex(sink.Bytes));
+  Check(Hex(sink.Bytes) = MAGIC + WireStr(NET_PROTOCOL_REVISON) + ANNOUNCE_TAIL, 'announce packet: ' + Hex(sink.Bytes));
   announce.Free;
   raw.Free;
   sink.Free;
@@ -601,7 +615,6 @@ end;
 
 
 begin
-  NET_PROTOCOL_REVISON := 'r16300';
   Peers := TList.Create;
   Server := TKMNetServer.Create(4, 60, '', '', 5);
   Server.StartListening(GAME_PORT, 'Srv');

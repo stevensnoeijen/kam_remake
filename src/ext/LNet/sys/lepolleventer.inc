@@ -48,6 +48,9 @@ end;
 destructor TLEpollEventer.Destroy;
 begin
   fpClose(FEpollFD);
+  // KaM Remake: close these two as upstream LNet does, else every eventer leaks 2 fds
+  fpClose(FEpollReadFD);
+  fpClose(FEpollMasterFD);
   FFreeList.Free;
   inherited Destroy;
 end;
