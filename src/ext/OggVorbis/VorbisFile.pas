@@ -92,39 +92,11 @@ const
 
 type
   POggVorbis_File = ^OggVorbis_File;
+   { Opaque: only libvorbisfile reads or writes it, and it allocates nothing for us, so it just
+     has to be at least as big as the C struct (944 bytes on 64 bit Linux) and 8 byte aligned }
    OggVorbis_File = record
-      datasource: Pointer; (* Pointer to a FILE *, etc. *)
-      seekable: int;
-      offset: ogg_int64_t;
-      end_v: ogg_int64_t; { "end" is a reserved word in Pascal }
-      oy: ogg_sync_state;
-
-      (* If the FILE handle isn't seekable (eg, a pipe), only the current
-         stream appears *)
-      links: int;
-      offsets: Pointer;
-      dataoffsets: Pointer;
-      serialnos: Pointer;
-      pcmlengths: Pointer;
-      vi: p_vorbis_info;
-      vc: p_vorbis_comment;
-
-      (* Decoding working state local storage *)
-      pcm_offset: ogg_int64_t;
-      ready_state: int;
-      current_serialno: long;
-      current_link: int;
-
-      bittrack: double;
-      samptrack: double;
-
-      os: ogg_stream_state;  (* take physical pages, weld into a logical
-              stream of packets *)
-      vd: vorbis_dsp_state;  (* central working state for the packet->PCM decoder *)
-      vb: vorbis_block;      (* local working space for packet->PCM decode *)
-
-      callbacks: ov_callbacks;
-         end;
+      opaque: array[0..511] of Int64;
+   end;
 
 function ov_clear(var vf: OggVorbis_File): int; cdecl; external VorbisfileLib;
 { Do not use "ov_open" in Object Pascal }

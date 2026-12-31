@@ -494,7 +494,8 @@ var
   oggFileStream: TFileStream;
   oggVorbisFile: OggVorbis_File;
   vorbisInfo: P_Vorbis_Info;
-  oggBytesRead, oggBytesChanged: Longword;
+  oggBytesRead: Longword;
+  oggBytesChanged: Integer; // ov_read returns a negative error code on failure
   oggBuffer: PChar;
   {$ENDIF}
   I: Integer;
@@ -598,8 +599,9 @@ begin
             // Load ogg file into the buffer with ov_read
             repeat
               oggBytesChanged := ov_read(oggVorbisFile, PKMStaticByteArray(oggBuffer)^[oggBytesRead], wavSize - oggBytesRead, 0, 2, 1, nil);
-              oggBytesRead := oggBytesRead + oggBytesChanged;
-            until (oggBytesChanged = 0) or (oggBytesRead >= wavSize);
+              if oggBytesChanged > 0 then
+                Inc(oggBytesRead, oggBytesChanged);
+            until (oggBytesChanged <= 0) or (oggBytesRead >= wavSize);
 
             AlBufferData(fALSounds[freeBuf].ALBuffer,wavFormat,oggBuffer,wavSize,wavFreq);
           finally

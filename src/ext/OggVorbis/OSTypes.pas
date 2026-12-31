@@ -42,10 +42,16 @@ interface
   for header conversion }
 
 type
-  size_t         = cardinal;
+  size_t         = NativeUInt;
   int            = integer;
+{ C "long" is pointer sized on Unix (LP64 / ILP32), but always 32 bit on Windows }
+{$IFDEF UNIX}
+  long           = NativeInt;
+  unsigned_long  = NativeUInt;
+{$ELSE}
   long           = integer;
   unsigned_long  = cardinal;
+{$ENDIF}
   float          = single;
   signed_char    = shortint;
 
