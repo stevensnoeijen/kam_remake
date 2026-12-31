@@ -171,7 +171,7 @@ uses
   DateUtils, Math, TypInfo, KromUtils,
   {$IFDEF USE_MAD_EXCEPT} KM_Exceptions, {$ENDIF}
   KM_System,
-  KM_FormLogistics,
+  {$IFNDEF USE_SDL2} KM_FormLogistics, {$ENDIF}
   KM_Main, KM_Controls, KM_Log, KM_Sound, KM_GameInputProcess, KM_GameInputProcess_Multi,
   KM_HandsCollection,
   KM_GameSavePoints,
@@ -1135,8 +1135,10 @@ begin
     gMain.FormMain.SetMySpecHandIndex(gMySpectator.HandID);
   end;
 
+  {$IFNDEF USE_SDL2}
   if Assigned(FormLogistics) then
     FormLogistics.UpdateView(gGame.GetHandsCount, True);
+  {$ENDIF}
 end;
 
 
@@ -1166,8 +1168,10 @@ begin
     gMain.FormMain.GameEnded(aGameMode);
   end;
 
+  {$IFNDEF USE_SDL2}
   if Assigned(FormLogistics) then
     FormLogistics.Clear;
+  {$ENDIF}
 end;
 
 

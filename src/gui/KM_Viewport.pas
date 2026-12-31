@@ -4,7 +4,7 @@ interface
 uses
   {$IFDEF MSWINDOWS} Windows, {$ENDIF}
   KM_CommonClasses, KM_CommonTypes, KM_Points
-  {$IFDEF Unix}
+  {$IF DEFINED(Unix) AND NOT DEFINED(USE_SDL2)}
   , Mouse
   {$ENDIF}
   {$IFDEF FPC}
@@ -81,6 +81,7 @@ type
 implementation
 uses
   Math, SysUtils,
+  {$IFDEF USE_SDL2} LCLIntf, {$ENDIF}
   KromUtils, KM_InterfaceTypes,
   KM_Resource, KM_ResTypes,
   KM_RenderAux,
@@ -405,9 +406,13 @@ begin
     //On Windows XP I get "call to an OS function failed" instead.
     if not Windows.GetCursorPos(mousePos) then Exit;
   {$ENDIF}
+  {$IFDEF USE_SDL2}
+    if not LCLIntf.GetCursorPos(mousePos) then Exit;
+  {$ELSE}
   {$IFDEF Unix}
     MousePos.X := GetMouseX;
     MousePos.Y := GetMouseY;
+  {$ENDIF}
   {$ENDIF}
   if not gMain.GetScreenBounds(screenBounds) then Exit;
 

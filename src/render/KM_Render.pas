@@ -3,7 +3,7 @@ unit KM_Render;
 interface
 uses
   {$IFDEF WDC} Windows, {$ENDIF}
-  {$IFDEF Unix} LCLIntf, LCLType, OpenGLContext, {$ENDIF}
+  {$IFDEF Unix} LCLIntf, LCLType, {$IFNDEF USE_SDL2} OpenGLContext, {$ENDIF} {$ENDIF}
   dglOpenGL,
   KM_RenderControl, KM_RenderQuery, KM_RenderTypes, KM_CommonTypes;
 

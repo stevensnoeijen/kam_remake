@@ -2,6 +2,9 @@ unit KM_RenderControl;
 {$I KaM_Remake.inc}
 interface
 uses
+  {$IFDEF USE_SDL2}
+  KM_SDLWindow;
+  {$ELSE}
   Classes, Types,
   ExtCtrls, Forms,
   KromOGLUtils
@@ -9,10 +12,14 @@ uses
   {$IFDEF Unix} , OpenGLContext, dglOpenGL {$ENDIF}
   {$IFDEF WDC}, Messages {$ENDIF}
   ;
+  {$ENDIF}
 
 type
   TKMResizeEvent = procedure(aWidth, aHeight: Integer) of object;
 
+  {$IFDEF USE_SDL2}
+  TKMRenderControl = TKMSDLWindow;
+  {$ELSE}
   {$IFDEF MSWindows}
     //Custom flicker-free Panel
     TKMRenderControl = class(TPanel)
@@ -45,11 +52,13 @@ type
       procedure SwapBuffers; //Already exists in TOpenGLControl for Unix
     {$ENDIF}
   end;
+  {$ENDIF}
 
 
 implementation
 
 
+{$IFNDEF USE_SDL2}
 { TKMRenderControl }
 
 {$IFDEF MSWindows}
@@ -138,6 +147,7 @@ begin
     //Not needed?
   {$ENDIF}
 end;
+{$ENDIF}
 
 
 end.

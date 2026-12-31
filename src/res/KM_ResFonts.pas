@@ -105,8 +105,10 @@ type
     procedure LoadFontX(const aFileName: string; aLoadLevel: TKMFontLoadLevel = fllFull);
     procedure GenerateTextures(aTexMode: TKMTexFormat);
     procedure Compact;
+    {$IFNDEF USE_SDL2} // Needs TBitmap from the LCL
     procedure ExportAtlasBmp(aBitmap: TBitmap; aIndex: Integer; aShowCells: Boolean); overload;
     procedure ExportAtlasBmp(const aPath: string; aIndex: Integer); overload;
+    {$ENDIF}
     procedure ExportAtlasPng(const aFilename: string; aIndex: Integer); overload;
 
     function GetLetter(aChar: WideChar): TKMLetter;
@@ -407,6 +409,7 @@ begin
 end;
 
 
+{$IFNDEF USE_SDL2}
 // Export texture atlas into bitmap (just for looks)
 procedure TKMFontSpec.ExportAtlasBmp(aBitmap: TBitmap; aIndex: Integer; aShowCells: Boolean);
 const
@@ -478,6 +481,7 @@ begin
     exportBmp.Free;
   end;
 end;
+{$ENDIF}
 
 
 procedure TKMFontSpec.ExportAtlasPng(const aFilename: string; aIndex: Integer);
@@ -583,8 +587,10 @@ begin
     fntPath := ExeDir + TKMFontSpec.FONTS_FOLDER + FontTypeName[F] + '.' + TKMFontSpec.DEFAULT_EXT;
     fFontData[F].LoadFontX(fntPath);
 
+    {$IFNDEF USE_SDL2}
     for I := 0 to fFontData[F].AtlasCount - 1 do
       fFontData[F].ExportAtlasBmp(ExeDir + 'Export' + PathDelim + 'Fonts' + PathDelim + FontTypeName[F] + IntToStr(I) + '.bmp', I);
+    {$ENDIF}
     fFontData[F].Compact;
   end;
 end;
