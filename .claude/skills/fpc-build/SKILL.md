@@ -15,7 +15,7 @@ lazbuild KaM_Remake.lpi          # binary: ./KaM_Remake, units: lib/x86_64-linux
 - `lazbuild -B KaM_Remake.lpi` forces a full rebuild. Use it after odd internal errors (`EListError`, "Internal error ..."), which come from stale `.ppu` files.
 - Never `rm -rf lib`: `lib/vlc/` is tracked. Build output is only `lib/x86_64-linux/` and `KaM_Remake`.
 - `tools/patch-pascalscript.sh` rewrites one Delphi inline `var` in the submodule. It leaves the submodule dirty: don't commit that.
-- Run: `./KaM_Remake`. Without the original game data it prints `EAssertionFailed: unit.dat can not be found at "data/defines/unit.dat"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
+- Run: `./KaM_Remake`. Without the original game data it shows an error dialog, and after OK prints `EAssertionFailed: unit.dat can not be found at "data/defines/unit.dat"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
 
 ## Android
 Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`). Commands come with phase 3.

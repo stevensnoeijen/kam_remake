@@ -24,7 +24,7 @@ jobs:
       - name: Install FPC and Lazarus
         run: |
           sudo apt-get update
-          sudo apt-get install -y fpc lazarus libsdl2-dev libopenal-dev libvorbis-dev xvfb
+          sudo apt-get install -y fpc lazarus libsdl2-dev libopenal-dev libvorbis-dev xvfb xdotool
       - name: Init pascalscript submodule
         run: |
           git submodule update --init src/ext/pascalscript_submodule
