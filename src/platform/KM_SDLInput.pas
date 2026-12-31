@@ -116,20 +116,32 @@ var
   isDown: Boolean;
 begin
   shift := MouseShiftState(SDL_GetMouseState(nil, nil));
+  isDown := aEvent.type_ = SDL_MOUSEBUTTONDOWN;
+
+  // Side buttons are keys for the game. As in the Windows form (WM_APPCOMMAND), only their release is passed on,
+  // with X2 (forward) being VK_XBUTTON1 and X1 (back) VK_XBUTTON2
+  if (aEvent.button = SDL_BUTTON_X1) or (aEvent.button = SDL_BUTTON_X2) then
+  begin
+    if not isDown then
+    begin
+      if aEvent.button = SDL_BUTTON_X2 then
+        gGameApp.KeyUp(VK_XBUTTON1, shift)
+      else
+        gGameApp.KeyUp(VK_XBUTTON2, shift);
+    end;
+    Exit;
+  end;
 
   case aEvent.button of
     SDL_BUTTON_LEFT:   begin button := mbLeft;   buttonShift := ssLeft;   end;
     SDL_BUTTON_RIGHT:  begin button := mbRight;  buttonShift := ssRight;  end;
     SDL_BUTTON_MIDDLE: begin button := mbMiddle; buttonShift := ssMiddle; end;
-    SDL_BUTTON_X1:     begin button := mbExtra1; buttonShift := ssExtra1; end;
-    SDL_BUTTON_X2:     begin button := mbExtra2; buttonShift := ssExtra2; end;
   else
     Exit;
   end;
 
   // Button of this event counts as held, on release as well
   Include(shift, buttonShift);
-  isDown := aEvent.type_ = SDL_MOUSEBUTTONDOWN;
 
   // Middle mouse button is handled as a key, so it can be bound to a function
   if button = mbMiddle then
