@@ -104,4 +104,5 @@ KaM_Remake_exe.aqt
 
 SavesCMP/
 /lib/*-*/
+/lib/unittests/
 /KaM_Remake
