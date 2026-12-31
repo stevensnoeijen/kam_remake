@@ -1,0 +1,15 @@
+#!/bin/sh
+# FPC expects the GNU linker, but the NDK only has lld
+
+# FPC's linker script adds the .fpc sections to .data next to .data1, which only GNU ld knows. Give them an own section
+script=
+for arg; do
+  if [ "$script" = next ]; then
+    script=$arg
+    sed -i -e 's/^  \.data  *:$/  .fpc : /' -e 's/^INSERT AFTER \.data1$/INSERT AFTER .data/' "$script"
+    break
+  fi
+  if [ "$arg" = -T ]; then script=next; fi
+done
+
+exec "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" "$@"

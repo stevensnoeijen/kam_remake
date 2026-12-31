@@ -67,7 +67,7 @@ const
   callibname='OpenAL32.dll';
   calutlibname='Alut.dll';
 {$ENDIF}
-{$IFDEF Linux}
+{$IF DEFINED(Linux) OR DEFINED(ANDROID)}
   callibname='libopenal.so';
   calutlibname='libalut.so';
 {$ENDIF}

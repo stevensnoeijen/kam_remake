@@ -3,7 +3,7 @@ unit KM_Video;
 interface
 uses
   SysUtils, SyncObjs, Types, Classes,
-  Messages, Generics.Collections,
+  {$IFDEF MSWindows} Messages, {$ENDIF} Generics.Collections,
   KromOGLUtils
   {$IFDEF WDC} , UITypes {$ENDIF}
   {$IFDEF FPC} , Controls {$ENDIF}

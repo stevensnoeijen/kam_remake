@@ -26,7 +26,7 @@ Every PR must pass the `Build`, `Tests` and `Lint` checks (`.github/workflows/pr
 ## Port plan (phases = `phase:*` labels)
 1. Linux SDL2 build (SDL2 window/GL context replaces the LCL form).
 2. Renderer to GLES2/3 (VBO + shaders), tested on Linux with a GLES context.
-3. Android packaging: FPC aarch64-android `libkam.so` + SDL2 activity + Gradle APK.
+3. Android packaging: FPC aarch64-android `libmain.so` (`tools/android/build-lib.sh`) + SDL2 activity + Gradle APK.
 4. Touch, UI scaling, audio/music, storage paths on Android.
 5. First-run screen (Kotlin): import the original files (folder/ZIP) or download them via GOG login + innoextract.
 6. Later: map editor, gamepad, Play Store.

@@ -1,0 +1,19 @@
+#!/bin/sh
+# FPC writes GNU assembler files, but the NDK has no GNU binutils anymore. Assemble with clang instead
+
+# Clang takes the GNU option "--defsym NAME=VALUE" (used by the RTL makefile) only as an option for the assembler
+n=$#
+while [ "$n" -gt 0 ]; do
+  arg=$1
+  shift
+  n=$((n - 1))
+  if [ "$arg" = --defsym ]; then
+    arg=-Wa,-defsym,$1
+    shift
+    n=$((n - 1))
+  fi
+  set -- "$@" "$arg"
+done
+
+exec "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+  --target="aarch64-linux-android$ANDROID_API" -c -x assembler "$@"

@@ -28,8 +28,21 @@ lazbuild --build-mode=SDL2 KaM_Remake.lpi   # binary: ./KaM_Remake_SDL2, units: 
 - Errors (e.g. missing game data) go to stderr and an SDL message box, exit code 1.
 - Test runs without windows on the desktop: `Xephyr :7 -screen 1280x900 &`, then `DISPLAY=:7 ./KaM_Remake_SDL2`. Fullscreen needs a window manager in there (e.g. `metacity`).
 
-## Android
-Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`). Commands come with phase 3.
+## Android arm64-v8a
+Prereqs: the Linux ones (FPC 3.2.2 as bootstrap compiler, Lazarus for the LazUtils sources, patched pascalscript submodule), `curl`, `make` and an NDK (tested with 27.2). No root needed.
+
+```sh
+tools/android/setup-fpc-cross.sh   # once per machine, ~1 min: cross-compiler, RTL and packages into ~/.local/fpc-android
+tools/patch-pascalscript.sh        # once per checkout, also adds the AArch64 calls
+tools/android/build-lib.sh         # lib/aarch64-android/libmain.so, add -B for a full rebuild
+```
+
+- Override with `ANDROID_NDK_HOME` (default: newest in `~/Android/Sdk/ndk`), `ANDROID_API` (24), `FPC_ANDROID_DIR`, `LAZARUS_DIR`. The API level must be the same for both scripts.
+- The library project is `src/platform/android/main.lpr`, with the defines and unit path of the `SDL2` mode (the path is read from the `.lpi`). It is not a lazbuild mode, since lazbuild would cross-compile the LCL as well.
+- FPC defines `ANDROID` and `UNIX`, but not `LINUX`. Use `{$IFDEF ANDROID}` for Android-only code.
+- The NDK has no GNU binutils: `tools/android/toolchain/` has wrappers which FPC runs as `as` and `ld`, on top of clang and lld.
+- "Can't find unit X" only in this build: the case of the name in `uses` differs from the file name.
+- Check the result: `llvm-readelf -hd` (AArch64, `NEEDED`) and `llvm-nm -D --defined-only` (just `SDL_main`), both in the NDK's `toolchains/llvm/prebuilt/linux-x86_64/bin`.
 
 ## Gotchas when porting Delphi code to FPC 3.2.2
 - No inline `var`, no anonymous methods: declare in the `var` section, use methods or nested routines.

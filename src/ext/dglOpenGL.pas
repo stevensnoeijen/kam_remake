@@ -468,6 +468,7 @@ uses
   SysUtils
   {$IFDEF DGL_WIN}, Windows{$ENDIF}
   {$IFDEF DGL_LINUX}, X, XLib, XUtil, types {$ENDIF}
+  {$IFDEF ANDROID}, types {$ENDIF}
   ;
 
 type
@@ -13175,6 +13176,10 @@ begin
   {$IFDEF DGL_LINUX}
   Result := dlopen(Name, RTLD_LAZY);
   {$ENDIF}
+
+  {$IFDEF ANDROID}
+  Result := nil; // There is only OpenGL ES, so InitOpenGL fails
+  {$ENDIF}
 end;
 
 
@@ -13189,6 +13194,10 @@ begin
 
     {$IFDEF DGL_LINUX}
     Result := dlclose(LibHandle) = 0;
+    {$ENDIF}
+
+    {$IFDEF ANDROID}
+    Result := False;
     {$ENDIF}
 end;
 
