@@ -1,6 +1,6 @@
 # KaM Remake — Android port
 
-Fork of reyandme/kam_remake (`upstream`). Work happens on `origin` (stevensnoeijen/kam_remake). **Never push to upstream.** License: AGPL-3.0, and the port stays AGPL. No original game assets are committed. The game starts only once the user supplies their own Knights and Merchants files.
+Fork of reyandme/kam_remake (`upstream`). Work happens on `origin` (stevensnoeijen/kam_remake). The integration branch is **`android`** (the default branch): base branches on `origin/android` and target PRs at `android` (stacked PRs target their parent branch). `master` stays an untouched mirror of upstream. **Never push to upstream.** License: AGPL-3.0, and the port stays AGPL. No original game assets are committed. The game starts only once the user supplies their own Knights and Merchants files.
 
 ## Layout
 - `KaM_Remake.lpr` / `.lpi`: Lazarus/FPC project (`.dpr`/`.dproj` are Delphi, keep them building where it's cheap). `KaM_Remake.inc`: global defines.
