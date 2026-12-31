@@ -66,6 +66,7 @@ type
 
   {$IFDEF FPC}
   TProc = procedure;
+  TProc<T> = procedure (aArg: T); // Plain procedures only, FPC 3.2.2 has no anonymous methods
   {$ENDIF}
 
   TKMAnimLoop = packed record

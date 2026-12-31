@@ -102,7 +102,7 @@ type
   private
     FAutoResizeViewport: boolean;
     FCanvas: TCanvas; // only valid at designtime
-    FDoubleBuffered: boolean;
+    FGLDoubleBuffered: boolean;
     FFrameDiffTime: integer;
     FOnMakeCurrent: TOpenGlCtrlMakeCurrentEvent;
     FOnPaint: TNotifyEvent;
@@ -113,6 +113,9 @@ type
     FSharingOpenGlControls: TList;
     function GetSharingControls(Index: integer): TCustomOpenGLControl;
     procedure SetAutoResizeViewport(const AValue: boolean);
+  protected
+    class procedure WSRegisterClass; override;
+  private
     procedure SetDoubleBuffered(const AValue: boolean);
     procedure SetRGBA(const AValue: boolean);
     procedure SetSharedControl(const AValue: TCustomOpenGLControl);
@@ -143,7 +146,7 @@ type
                                                  write SetSharedControl;
     property AutoResizeViewport: boolean read FAutoResizeViewport
                                          write SetAutoResizeViewport default false;
-    property DoubleBuffered: boolean read FDoubleBuffered write SetDoubleBuffered default true;
+    property DoubleBuffered: boolean read FGLDoubleBuffered write SetDoubleBuffered default true;
     property RGBA: boolean read FRGBA write SetRGBA default true;
   end;
 
@@ -227,8 +230,8 @@ end;
 
 procedure TCustomOpenGLControl.SetDoubleBuffered(const AValue: boolean);
 begin
-  if FDoubleBuffered=AValue then exit;
-  FDoubleBuffered:=AValue;
+  if FGLDoubleBuffered=AValue then exit;
+  FGLDoubleBuffered:=AValue;
   OpenGLAttributesChanged;
 end;
 
@@ -322,10 +325,24 @@ begin
   // everything is painted, so erasing the background is not needed
 end;
 
+// Registering in unit initialization makes LCL 3.0 overflow the VMT buffer of TControl
+// (heap corruption), so do it the same way as the LazOpenGLContext package does
+class procedure TCustomOpenGLControl.WSRegisterClass;
+const
+  Registered: Boolean = False;
+begin
+  if Registered then
+    Exit;
+  inherited WSRegisterClass;
+  RegisterWSComponent(TCustomOpenGLControl, TWSOpenGLControl);
+  Registered := True;
+end;
+
+
 constructor TCustomOpenGLControl.Create(TheOwner: TComponent);
 begin
   inherited Create(TheOwner);
-  FDoubleBuffered:=true;
+  FGLDoubleBuffered:=true;
   FRGBA:=true;
   ControlStyle:=ControlStyle-[csSetCaption];
   if (csDesigning in ComponentState) then begin
@@ -480,7 +497,6 @@ begin
 end;
 
 initialization
-  RegisterWSComponent(TCustomOpenGLControl,TWSOpenGLControl);
   {.$I openglcontext.lrs}
 
 end.

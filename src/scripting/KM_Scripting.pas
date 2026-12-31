@@ -1191,6 +1191,8 @@ end;
 procedure TKMScripting.LinkRuntime;
 
   function ValidateVarType(aType: TPSTypeRec): UnicodeString;
+  var
+    I: Integer;
   begin
     // Check against our set of allowed types
     if not (aType.BaseType in VALID_GLOBAL_VAR_TYPES) then
@@ -1202,7 +1204,7 @@ procedure TKMScripting.LinkRuntime;
       btStaticArray:  Result := ValidateVarType(TPSTypeRec_Array(aType).ArrayType);
       btRecord:       begin
                         Result := '';
-                        for var I := 0 to TPSTypeRec_Record(aType).FieldTypes.Count - 1 do
+                        for I := 0 to TPSTypeRec_Record(aType).FieldTypes.Count - 1 do
                           Result := Result + ValidateVarType(TPSTypeRec_Record(aType).FieldTypes[I]);
                       end;
     else

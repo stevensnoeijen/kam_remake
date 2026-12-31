@@ -3,9 +3,32 @@ name: fpc-build
 description: Build and run KaM Remake with FPC/Lazarus on Linux or for Android (aarch64), and read FPC compiler errors. Use for any compile, link or "does it build" step.
 ---
 # FPC build
-- Prereqs: `fpc` (>=3.2.2), `lazbuild`, `libsdl2-dev`, `libopenal-dev`. Android: an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`).
-- Submodule: `git submodule update --init src/ext/pascalscript_submodule`.
-- Linux: `lazbuild KaM_Remake.lpi` (add `--build-mode=<mode>` once the SDL2 modes exist). Logs go to `$PANE_SCRATCH_DIR` or the scratchpad.
-- Run: the binary needs the original game data next to it or in the configured data dir. Without data, just check that it launches up to the "missing data" message.
-- Reading errors: `file.pas(line,col) Error: ...`. Fix the **first** error only, then rebuild, because later errors cascade. "Can't find unit X" means a search path (`-Fu` in the `.lpi`) or a Windows-only unit that needs an `{$IFDEF}`.
-- Update this file with the real commands and build modes as they get established.
+## Linux x86_64 (LCL/GTK2)
+Verified with FPC 3.2.2 and Lazarus 3.0 (prereqs: `fpc`, `lazbuild`, `libsdl2-dev`, `libopenal-dev`, `libvorbis-dev`):
+
+```sh
+git submodule update --init src/ext/pascalscript_submodule
+tools/patch-pascalscript.sh      # once per checkout, see below
+lazbuild KaM_Remake.lpi          # binary: ./KaM_Remake, units: lib/x86_64-linux/
+```
+
+- `lazbuild -B KaM_Remake.lpi` forces a full rebuild. Use it after odd internal errors (`EListError`, "Internal error ..."), which come from stale `.ppu` files.
+- Never `rm -rf lib`: `lib/vlc/` is tracked. Build output is only `lib/x86_64-linux/` and `KaM_Remake`.
+- `tools/patch-pascalscript.sh` rewrites one Delphi inline `var` in the submodule. It leaves the submodule dirty: don't commit that.
+- Run: `./KaM_Remake`. Without the original game data it prints `EAssertionFailed: unit.dat can not be found at "data/defines/unit.dat"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
+
+## Android
+Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`). Commands come with phase 3.
+
+## Gotchas when porting Delphi code to FPC 3.2.2
+- No inline `var`, no anonymous methods: declare in the `var` section, use methods or nested routines.
+- No dotted unit names (`System.SysUtils`), `IOUtils`, `TStreamWriter` (see `KM_StreamWriter`), `TProc<T>` in SysUtils.
+- Generics come from `Generics.Collections`: comparers take `constref`, no `TList.IndexOfItem`, sort arrays with `TArrayHelper<T>`.
+- Delphi and FPC declare some RTL callbacks differently (`AssertErrorProc` takes `ShortString`): a wrong signature compiles with `@` and corrupts memory.
+- `KM_FormMain.lfm` is generated: after changing the `.dfm` run `python3 tools/dfm2lfm.py`. A property LCL lacks fails only at runtime ("Unknown property"), add it to the script.
+- Keep sources CRLF, and don't re-encode non-UTF-8 files.
+
+## Debugging
+- Errors: `file.pas(line,col) Error: ...`. Fix the **first** error only, then rebuild, because later errors cascade. "Can't find unit X" means a search path (`-Fu` in the `.lpi`) or a Windows-only unit that needs an `{$IFDEF}`.
+- Exception text in gdb: `break fpc_raiseexception`, then `set language c` and `x/s *(char**)($rdi+8)`.
+- Segfaults inside `SysGetMem` are heap corruption from earlier. To find the write, temporarily add `cmem` before `cthreads` in the `.lpr` and preload a guard-page allocator (or use valgrind).

@@ -249,7 +249,8 @@ type
 
 implementation
 uses
-  IOUtils, TypInfo,
+  {$IFDEF WDC} IOUtils, {$ENDIF}
+  TypInfo,
   KM_Entity,
   KM_AI, KM_AIDefensePos,
   KM_Game, KM_GameParams, KM_GameTypes, KM_FogOfWar,
@@ -3926,9 +3927,11 @@ end;
 
 function TKMScriptActions._MapTilesArraySet(aFuncName: string; aTiles: array of TKMTerrainTileBrief; aRevertOnFail, aShowDetailedErrors: Boolean): Boolean;
   function GetTileErrorsStr(aErrorsIn: TKMTileChangeTypeSet): string;
+  var
+    I: TKMTileChangeType;
   begin
     Result := '';
-    for var I := Low(TKMTileChangeType) to High(TKMTileChangeType) do
+    for I := Low(TKMTileChangeType) to High(TKMTileChangeType) do
       if I in aErrorsIn then
         Result := Result + IfThen(Result <> '', ', ') + GetEnumName(TypeInfo(TKMTileChangeType), Integer(I));
   end;
@@ -3992,6 +3995,26 @@ begin
 end;
 
 
+{$IFNDEF WDC}
+// FPC has no IOUtils.TFile.ReadAllText
+function ReadTextFile(const aFilePath: string): string;
+var
+  stream: TStringStream;
+begin
+  stream := TStringStream.Create('');
+  try
+    stream.LoadFromFile(aFilePath);
+    Result := stream.DataString;
+    // Skip UTF-8 BOM
+    if Copy(Result, 1, 3) = #$EF#$BB#$BF then
+      Delete(Result, 1, 3);
+  finally
+    stream.Free;
+  end;
+end;
+{$ENDIF}
+
+
 //* Version: 15000+
 //* Sets array of tiles info, like MapTilesArraySetS, but tile string array is
 //* stored in file.
@@ -4017,7 +4040,11 @@ var
 begin
   try
     filePath := gGame.GetMapFilePath(aFileName, '.tiles');
+    {$IFDEF WDC}
     fileContent := TFile.ReadAllText(filePath);
+    {$ELSE}
+    fileContent := ReadTextFile(filePath);
+    {$ENDIF}
     tilesStringArray := StrSplitA(fileContent, ';');
 
     parserSuccess := _MapTileStringToType(tilesStringArray, tiles, aOffsetX, aOffsetY);

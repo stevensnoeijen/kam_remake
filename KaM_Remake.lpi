@@ -210,7 +210,7 @@
         <Loaded Value="True"/>
       </Unit21>
       <Unit22>
-        <Filename Value="src\ext\pascalscript\Source\uPSRuntime.pas"/>
+        <Filename Value="src\ext\pascalscript_submodule\Source\uPSRuntime.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="9376"/>
         <CursorPos X="67" Y="9386"/>
@@ -2751,7 +2751,7 @@
         <DefaultSyntaxHighlighter Value="Delphi"/>
       </Unit280>
       <Unit281>
-        <Filename Value="src\ext\pascalscript\Source\uPSDebugger.pas"/>
+        <Filename Value="src\ext\pascalscript_submodule\Source\uPSDebugger.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="467"/>
         <CursorPos X="17" Y="481"/>
@@ -2815,7 +2815,7 @@
         <DefaultSyntaxHighlighter Value="Delphi"/>
       </Unit288>
       <Unit289>
-        <Filename Value="src\ext\pascalscript\Source\uPSUtils.pas"/>
+        <Filename Value="src\ext\pascalscript_submodule\Source\uPSUtils.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="299"/>
         <CursorPos X="36" Y="313"/>
@@ -2995,10 +2995,14 @@
   <CompilerOptions>
     <Version Value="11"/>
     <PathDelim Value="\"/>
+    <Target>
+      <Filename Value="KaM_Remake"/>
+    </Target>
     <SearchPaths>
-      <IncludeFiles Value="src;src\ext;src\ext\LNet;src\ext\pascalscript\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser;$(ProjOutDir)"/>
+      <IncludeFiles Value="src\controls;src\forms;src\game\gip;src\game\misc;src\game\notifications;src\gui\pages_common;src\maped;src\media;src\minimap;src\mission;src\perflog;src\settings;src\utils\algorithms;src\utils\io;src;src\ext;src\ext\LNet;src\ext\LNet\sys;src\ext\BGRABitmap;src\ext\pascalscript_submodule\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser;$(ProjOutDir)"/>
       <Libraries Value="src;src\ext"/>
-      <OtherUnitFiles Value="src;src\ext;src\ext\LNet;src\ext\pascalscript\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser"/>
+      <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
+      <OtherUnitFiles Value="src\controls;src\forms;src\game\gip;src\game\misc;src\game\notifications;src\gui\pages_common;src\maped;src\media;src\minimap;src\mission;src\perflog;src\settings;src\utils\algorithms;src\utils\io;src;src\ext;src\ext\LNet;src\ext\LNet\sys;src\ext\BGRABitmap;src\ext\pascalscript_submodule\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser"/>
     </SearchPaths>
     <Parsing>
       <SyntaxOptions>

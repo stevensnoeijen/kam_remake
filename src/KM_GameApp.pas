@@ -17,6 +17,8 @@ uses
   KM_WorkerThread;
 
 type
+  TKMStatusBarUpdateEvent = procedure (aPanel: TKMStatusBarPanel; aText: string) of object;
+
   //Methods relevant to gameplay
   TKMGameApp = class
   private
@@ -32,7 +34,7 @@ type
 
     fChat: TKMChat;
 
-    fOnStatusBarUpdate: TProc<TKMStatusBarPanel, string>;
+    fOnStatusBarUpdate: TKMStatusBarUpdateEvent;
     fOnGameSpeedChange: TSingleEvent;
     fOnGameStart: TKMGameModeChangeEvent;
     fOnGameEnd: TKMGameModeChangeEvent;
@@ -72,7 +74,7 @@ type
     procedure UpdatePerflog;
   public
     constructor Create(aRenderControl: TKMRenderControl; aScreenX, aScreenY: Word; aVSync: Boolean; aOnLoadingStep: TKMEvent;
-                       aOnLoadingText: TUnicodeStringEvent; aOnStatusBarUpdate: TProc<TKMStatusBarPanel, string>; NoMusic: Boolean = False);
+                       aOnLoadingText: TUnicodeStringEvent; aOnStatusBarUpdate: TKMStatusBarUpdateEvent; NoMusic: Boolean = False);
     destructor Destroy; override;
     procedure AfterConstruction(aReturnToOptions: Boolean); reintroduce;
 
@@ -183,7 +185,7 @@ uses
 { TKMGameApp }
 // Creating everything needed for MainMenu, game stuff is created on StartGame
 constructor TKMGameApp.Create(aRenderControl: TKMRenderControl; aScreenX, aScreenY: Word; aVSync: Boolean; aOnLoadingStep: TKMEvent;
-                              aOnLoadingText: TUnicodeStringEvent; aOnStatusBarUpdate: TProc<TKMStatusBarPanel, string>; NoMusic: Boolean = False);
+                              aOnLoadingText: TUnicodeStringEvent; aOnStatusBarUpdate: TKMStatusBarUpdateEvent; NoMusic: Boolean = False);
 begin
   inherited Create;
 
@@ -728,11 +730,13 @@ const
   SAVE_SUFFIX_DEBUG = '_dbg';
 var
   loadError: String;
+  savegamePath: String;
+  replayPath: String;
 begin
   // Note that when strings (i.e. aSavegamePath, aReplayPath) come from the game they are passed by a reference,
   // hence when the game is destroyed the strings are killed too. Hence we MUST! make a local copy.
-  var savegamePath := aSavegamePath;
-  var replayPath := aReplayPath;
+  savegamePath := aSavegamePath;
+  replayPath := aReplayPath;
 
   InstantiateGame(aGameMode);
 
@@ -771,11 +775,13 @@ procedure TKMGameApp.InstantiateGameFromScript(const aMissionFullFilePath, aGame
                                         aDifficulty: TKMMissionDifficulty = mdNone; aAIType: TKMAIType = aitNone);
 var
   loadError: String;
+  missionFullFilePath: String;
+  gameName: String;
 begin
   // Note that when strings (i.e. aMissionFullFilePath, aGameName) come from the game they are passed by a reference,
   // hence when the game is destroyed the strings are killed too. Hence we MUST! make a local copy.
-  var missionFullFilePath := aMissionFullFilePath;
-  var gameName := aGameName;
+  missionFullFilePath := aMissionFullFilePath;
+  gameName := aGameName;
 
   InstantiateGame(aGameMode);
 

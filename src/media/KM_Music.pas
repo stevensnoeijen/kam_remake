@@ -10,6 +10,9 @@ interface
 //            - ZLibPlay supports more formats, (FLAC, AC-3, AAC, PCM) but we don't care
 //            - ZLibPlay is GPL but BASS is not, and BASS can only be used for free in non-commercial products
 
+// TODO: no music on Unix yet, src/ext/bass.pas is Windows-only. Replace in phase 4 (audio)
+{$IFDEF UNIX} {$DEFINE NO_MUSIC} {$ENDIF}
+
 {$IFNDEF NO_MUSIC}
   {$DEFINE USEBASS}
   {$IFDEF MSWindows}

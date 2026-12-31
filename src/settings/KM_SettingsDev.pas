@@ -6,6 +6,7 @@ uses
   ComCtrls, Controls, ExtCtrls, StdCtrls,
   Forms, Spin
   {$IFDEF Unix} , LCLIntf, LCLType {$ENDIF}
+  {$IFDEF FPC} , KM_CategoryPanels {$ENDIF}
   ;
 
 

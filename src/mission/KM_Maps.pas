@@ -116,10 +116,12 @@ end;
 
 
 function TKMapsCollection.Contains(const aNewName: UnicodeString): Boolean;
+var
+  I: Integer;
 begin
   Result := False;
 
-  for var I := 0 to fCount - 1 do
+  for I := 0 to fCount - 1 do
     if LowerCase(fMaps[I].Name) = LowerCase(aNewName) then
       Exit(True);
 end;
