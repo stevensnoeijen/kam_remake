@@ -444,10 +444,10 @@ begin
 
   SaveStream.PlaceMarker('UnitGroup');
   SaveStream.Write(fGroupType, SizeOf(fGroupType));
-  SaveStream.Write(fMembers.Count);
+  SaveStream.Write(Integer(fMembers.Count));
   for I := 0 to fMembers.Count - 1 do
     SaveStream.Write(fMembers[I].UID);
-  SaveStream.Write(fOffenders.Count);
+  SaveStream.Write(Integer(fOffenders.Count));
   for I := 0 to fOffenders.Count - 1 do
     SaveStream.Write(fOffenders[I].UID);
   SaveStream.Write(fOrder, SizeOf(fOrder));

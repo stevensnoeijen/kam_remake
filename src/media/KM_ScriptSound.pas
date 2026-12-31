@@ -316,7 +316,7 @@ var
 begin
   SaveStream.PlaceMarker('ScriptSoundsManager');
   SaveStream.Write(fLastScriptUID);
-  SaveStream.Write(fScriptSounds.Count);
+  SaveStream.Write(Integer(fScriptSounds.Count));
 
   for I := 0 to fScriptSounds.Count - 1 do
   begin
@@ -333,7 +333,7 @@ begin
   end;
 
   SaveStream.PlaceMarker('ScriptSoundsRemoveRq');
-  SaveStream.Write(fSoundRemoveRequests.Count);
+  SaveStream.Write(Integer(fSoundRemoveRequests.Count));
 
   keyArray := fSoundRemoveRequests.Keys.ToArray;
   {$IFDEF FPC}

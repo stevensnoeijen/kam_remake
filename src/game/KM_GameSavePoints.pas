@@ -288,7 +288,7 @@ begin
   try
     aSaveStream.PlaceMarker('SavePoints');
     aSaveStream.Write(fLastTick);
-    aSaveStream.Write(fSavePoints.Count);
+    aSaveStream.Write(Integer(fSavePoints.Count));
 
     keyArray := fSavePoints.Keys.ToArray;
     {$IFNDEF FPC}

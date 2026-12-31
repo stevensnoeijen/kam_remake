@@ -146,7 +146,7 @@ begin
   fDefencePositions.Save(SaveStream);
 
   SaveStream.PlaceMarker('AIGeneral_unitsEquipOrdered');
-  SaveStream.Write(fUnitsEquipOrdered.Count);
+  SaveStream.Write(Integer(fUnitsEquipOrdered.Count));
   keyArray := fUnitsEquipOrdered.Keys.ToArray;
   {$IFNDEF FPC}
   TArray.Sort<Integer>(keyArray);

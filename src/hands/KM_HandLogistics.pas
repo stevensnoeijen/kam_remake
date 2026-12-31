@@ -2633,7 +2633,8 @@ end;
 // For our task we need that From / To end could be swapped, since we don't care where is the starting point of the path
 function TKMDeliveryRouteBidKeyEqualityComparer.GetHashCode({$IFDEF FPC}constref{$ELSE}const{$ENDIF} Value: TKMDeliveryRouteBidKey): {$IFDEF FPC}UInt32{$ELSE}Integer{$ENDIF};
 begin
-  Result := Value.GetHashCode;
+  // The hash uses all 32 bits, a plain assignment to UInt32 would fail the range check
+  Result := {$IFDEF FPC}UInt32(Value.GetHashCode){$ELSE}Value.GetHashCode{$ENDIF};
 end;
 
 
@@ -2895,7 +2896,7 @@ begin
   CleanCache; // Don't save expired cache records
   SaveStream.PlaceMarker('DeliveryRouteEvaluator');
   SaveStream.Write(fUpdatesCnt);
-  SaveStream.Write(fBidsRoutesCache.Count);
+  SaveStream.Write(Integer(fBidsRoutesCache.Count));
 
   if fBidsRoutesCache.Count > 0 then
   begin

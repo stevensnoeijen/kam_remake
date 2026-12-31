@@ -59,9 +59,8 @@ begin
       for K := 0 to aWidth - 1 do
       begin
         T := aPixelData[I * aWidth + K];
-        //I can't figure out how to get transparency to save in PNGs, so for now everything is opaque
         Png.CanvasBGRA.Pixels[K,I] := T and $FFFFFF;
-        Png.AlphaPixel(K, I, 255);
+        Png.AlphaPixel(K, I, T shr 24);
       end;
 
       Png.SaveToFile(aFilename);
@@ -73,8 +72,7 @@ begin
     Png := TFPMemoryImage.Create(aWidth, aHeight);
     Writer := TFPWriterPNG.Create;
     try
-      //Alpha is ignored, same as with BGRABitmap
-      Writer.UseAlpha := False;
+      Writer.UseAlpha := True;
       Writer.WordSized := False;
 
       for I := 0 to aHeight - 1 do
@@ -84,7 +82,7 @@ begin
         C.Red := (T and $FF) * $101;
         C.Green := ((T shr 8) and $FF) * $101;
         C.Blue := ((T shr 16) and $FF) * $101;
-        C.Alpha := alphaOpaque;
+        C.Alpha := (T shr 24) * $101;
         Png.Colors[K, I] := C;
       end;
 

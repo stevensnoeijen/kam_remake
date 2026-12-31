@@ -121,6 +121,13 @@ begin
   // On FPC this does not compile at all, since there's no TFormatSettings.Create(string) at all
   FDateFormat := TFormatSettings.Create('dd/mm/yyyy');
   {$ENDIF}
+  {$IFDEF FPC}
+  FDateFormat := DefaultFormatSettings;
+  FDateFormat.DateSeparator := '/';
+  FDateFormat.TimeSeparator := ':';
+  FDateFormat.ShortDateFormat := 'dd/mm/yyyy';
+  FDateFormat.LongTimeFormat := 'hh:nn:ss';
+  {$ENDIF}
 end;
 
 constructor TKMXmlDocument.Create(const aRoot: string = 'Root');
@@ -168,6 +175,10 @@ end;
 
 
 procedure TKMXmlDocument.LoadFromFile(const aFilename: string; aRoot: string  = 'Root'; aReadOnly: Boolean = True);
+{$IFDEF FPC}
+var
+  stream: TFileStream;
+{$ENDIF}
 begin
   {$IFDEF WDC}
     // When no file exists we create an empty XML and let caller handle it
@@ -180,8 +191,17 @@ begin
     // e.g. by reading default values from it
     if FileExists(aFilename) then
     begin
-      FreeAndNil(fDocument); // ReadXMLFile creates a new one
-      ReadXMLFile(fDocument, aFilename);
+      FreeAndNil(fDocument);
+      stream := TFileStream.Create(aFilename, fmOpenRead or fmShareDenyWrite);
+      try
+        // ReadXMLFile raises on an empty file
+        if stream.Size > 0 then
+          ReadXMLFile(fDocument, stream) // Creates a new document
+        else
+          fDocument := TKMXmlDomDocument.Create;
+      finally
+        stream.Free;
+      end;
     end;
   {$ENDIF}
 
@@ -206,7 +226,11 @@ begin
     if fRoot = nil then
     begin
       fRoot := TKMXmlNode(fDocument.CreateElement(aRoot));
-      fDocument.AppendChild(fRoot);
+      // FPC DOM allows only one document element, so a different root has to be replaced
+      if fDocument.DocumentElement <> nil then
+        fDocument.ReplaceChild(fRoot, fDocument.DocumentElement).Free
+      else
+        fDocument.AppendChild(fRoot);
     end;
   {$ENDIF}
 end;

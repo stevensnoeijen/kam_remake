@@ -13,7 +13,7 @@ Fork of reyandme/kam_remake (`upstream`). Work happens on `origin` (stevensnoeij
 - Skip for mobile v1: `src/maped`, video (VLC), the crash reporter (madExcept).
 
 ## Build
-See `.claude/skills/fpc-build`. Linux: `lazbuild KaM_Remake.lpi` (once FPC/Lazarus are installed). The commands get filled in as tickets land.
+See `.claude/skills/fpc-build`. Linux: run `tools/patch-pascalscript.sh` once per checkout (after the submodule init), then `lazbuild KaM_Remake.lpi`.
 
 ## Conventions
 - Platform code goes behind `{$IFDEF ...}`. Don't break the Windows/Delphi paths; keep `{$IFDEF MSWINDOWS}` branches intact.
