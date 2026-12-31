@@ -181,6 +181,12 @@ uses
   {$ENDIF}
   {$ENDIF}
 
+  {$IFDEF CPUAARCH64}
+  // ARM has no x87 FPU
+  procedure Set8087CW(aValue: Word);
+  function Get8087CW: Word;
+  {$ENDIF}
+
 const
   DEFAULT_ATTEMPTS_CNT_TO_TRY = 3;
 
@@ -2066,6 +2072,26 @@ begin
 end;
 
 {$ENDIF}
+{$ENDIF}
+
+
+{$IFDEF CPUAARCH64}
+const
+  CW_DEFAULT = $133F; // Exceptions are masked, round to nearest. The only value the game uses
+
+
+procedure Set8087CW(aValue: Word);
+begin
+  Assert(aValue = CW_DEFAULT);
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
+  SetRoundMode(rmNearest);
+end;
+
+
+function Get8087CW: Word;
+begin
+  Result := CW_DEFAULT;
+end;
 {$ENDIF}
 
 
