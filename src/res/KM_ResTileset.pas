@@ -570,7 +570,7 @@ end;
 
 function TKMResTileset.GetTilesJsonPath: string;
 begin
-  Result := ExeDir + TILES_JSON_PATH;
+  Result := GameDataDir + TILES_JSON_PATH;
 end;
 
 

@@ -131,8 +131,8 @@ end;
 
 class function TKMSettings.GetDir(aSettingsLoc: TKMSettingsLocation = slShared): string;
 begin
-  if DBG_USE_KMR_DIR_FOR_SETTINGS or (aSettingsLoc = slExeDir) then
-    Result := ExtractFilePath(ParamStr(0))
+  if HasUserDirOverride or DBG_USE_KMR_DIR_FOR_SETTINGS or (aSettingsLoc = slExeDir) then
+    Result := UserDataDir
   else
     Result := CreateAndGetDocumentsSavePath; // Use %My documents%/My Games/
 end;

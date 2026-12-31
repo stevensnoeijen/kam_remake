@@ -1094,12 +1094,145 @@ const
 var
   ExeDir: UnicodeString;
 
+// Game files can live apart from the executable, set with --data-dir= / --user-dir=
+// or the KAM_DATA_DIR / KAM_USER_DIR environment variables. Both default to ExeDir.
+function GameDataDir: UnicodeString; // Read-only original and remake data (data, Sounds, Music, Maps, Campaigns ...)
+function UserDataDir: UnicodeString; // Writable files (saves, settings, logs, screenshots, map cache ...)
+function HasUserDirOverride: Boolean;
+function HasSeparateUserDir: Boolean;
+
+// Paths like 'Saves/x/x.sav' or 'Maps/x/x.dat' are relative to one of the dirs above, depending on the 1st folder
+function DirForRelPath(const aRelPath: UnicodeString): UnicodeString;
+function GameAbsPath(const aRelPath: UnicodeString): UnicodeString;
+function GameRelPath(const aFullPath: UnicodeString): UnicodeString;
+// Where to write a file which by default sits next to a game data file
+function UserWritablePath(const aFullPath: UnicodeString): UnicodeString;
+
 implementation
 uses
   SysUtils;
 
+var
+  fGameDataDir, fUserDataDir: UnicodeString; // Empty if not overridden
+
+
+function GameDataDir: UnicodeString;
+begin
+  if fGameDataDir <> '' then
+    Result := fGameDataDir
+  else
+    Result := ExeDir;
+end;
+
+
+function UserDataDir: UnicodeString;
+begin
+  if fUserDataDir <> '' then
+    Result := fUserDataDir
+  else
+    Result := ExeDir;
+end;
+
+
+function HasUserDirOverride: Boolean;
+begin
+  Result := fUserDataDir <> '';
+end;
+
+
+function HasSeparateUserDir: Boolean;
+begin
+  Result := UserDataDir <> GameDataDir;
+end;
+
+
+function IsUserRelPath(const aRelPath: UnicodeString): Boolean;
+const
+  USER_FOLDERS: array [0..6] of string = (SAVES_FOLDER_NAME, SAVES_MP_FOLDER_NAME, SAVES_CMP_FOLDER_NAME,
+                                          MAPS_DL_FOLDER_NAME, 'Logs', 'screenshots', 'Export');
+var
+  I, K: Integer;
+  folder: string;
+begin
+  K := 1;
+  while (K <= Length(aRelPath)) and (aRelPath[K] <> '\') and (aRelPath[K] <> '/') do
+    Inc(K);
+  folder := string(Copy(aRelPath, 1, K - 1));
+
+  for I := Low(USER_FOLDERS) to High(USER_FOLDERS) do
+    if SameText(folder, USER_FOLDERS[I]) then
+      Exit(True);
+
+  Result := False;
+end;
+
+
+function DirForRelPath(const aRelPath: UnicodeString): UnicodeString;
+begin
+  if IsUserRelPath(aRelPath) then
+    Result := UserDataDir
+  else
+    Result := GameDataDir;
+end;
+
+
+function GameAbsPath(const aRelPath: UnicodeString): UnicodeString;
+begin
+  Result := DirForRelPath(aRelPath) + aRelPath;
+end;
+
+
+function GameRelPath(const aFullPath: UnicodeString): UnicodeString;
+begin
+  Result := ExtractRelativePath(UserDataDir, aFullPath);
+  if not IsUserRelPath(Result) then
+    Result := ExtractRelativePath(GameDataDir, aFullPath);
+end;
+
+
+function UserWritablePath(const aFullPath: UnicodeString): UnicodeString;
+var
+  relPath: UnicodeString;
+begin
+  Result := aFullPath;
+  if not HasSeparateUserDir then Exit;
+
+  relPath := GameRelPath(aFullPath);
+  // Leave paths outside of the game dirs as they are
+  if (Copy(relPath, 1, 2) <> '..') and (ExtractFileDrive(string(relPath)) = '') then
+    Result := UserDataDir + relPath;
+end;
+
+
+// --<aSwitch>=<dir> or --<aSwitch> <dir> from the command line has priority over the environment variable
+function ReadDirOverride(const aSwitch, aEnvVar: string): UnicodeString;
+var
+  I: Integer;
+  dir: string;
+begin
+  dir := GetEnvironmentVariable(aEnvVar);
+
+  for I := 1 to ParamCount do
+    if Pos('--' + aSwitch + '=', ParamStr(I)) = 1 then
+      dir := Copy(ParamStr(I), Length(aSwitch) + 4, MaxInt)
+    else
+    if (ParamStr(I) = '--' + aSwitch) and (I < ParamCount) and (Copy(ParamStr(I + 1), 1, 2) <> '--') then
+      dir := ParamStr(I + 1);
+
+  if dir = '' then
+    Result := ''
+  else
+    Result := UnicodeString(IncludeTrailingPathDelimiter(ExpandFileName(dir)));
+end;
+
 initialization
 begin
+  ExeDir := UnicodeString(ExtractFilePath(ParamStr(0)));
+  fGameDataDir := ReadDirOverride('data-dir', 'KAM_DATA_DIR');
+  fUserDataDir := ReadDirOverride('user-dir', 'KAM_USER_DIR');
+  if fUserDataDir <> '' then
+    ForceDirectories(string(fUserDataDir));
+
   GAME_REVISION := AnsiString('r' + IntToStr(GAME_REVISION_NUM));
   GAME_VERSION := GAME_VERSION_PREFIX + GAME_REVISION + GAME_VERSION_POSTFIX + GAME_VERSION_POSTFIX2;
   //Clients of this net protocol version may connect to the dedicated server

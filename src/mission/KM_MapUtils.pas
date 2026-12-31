@@ -21,7 +21,7 @@ var
 begin
   S := aName + '_' + IntToHex(aCRC, 8);
   Result := MAP_FOLDER_NAME[mkDL] + PathDelim + S + PathDelim + S + aExt;
-  if not FileExists(ExeDir + Result) then
+  if not FileExists(GameAbsPath(Result)) then
     Result := MAP_FOLDER_NAME[mkMP] + PathDelim + aName + PathDelim + aName + aExt;
 end;
 
