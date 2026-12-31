@@ -8,7 +8,7 @@ description: Work a GitHub issue end to end for the KaM Android port: pick ticke
 3. Implement the minimal change that meets the acceptance criteria and keeps the Windows `{$IFDEF}` paths intact.
 4. Verify: build it (fpc-build skill) and run what the criteria call for. Record the commands and results in the PR.
 5. `gh pr create -R stevensnoeijen/kam_remake --base android` with body `Closes #<n>` and the verification output.
-6. A separate `reviewer` agent reviews it. Fix the findings, merge once it builds and meets the criteria, and the issue closes.
+6. Merge only when the PR checks (build, tests, lint; #3) pass. A separate `reviewer` agent reviews it. Fix the findings, merge once it builds and meets the criteria, and the issue closes.
 7. If something recurs, update the relevant skill or CLAUDE.md in the same PR.
 
 ## Rules
