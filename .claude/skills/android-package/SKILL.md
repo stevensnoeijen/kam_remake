@@ -1,6 +1,6 @@
 ---
 name: android-package
-description: Build the Android APK: FPC aarch64-android libkam.so loaded by SDL2's Android activity, packaged with Gradle, installed via adb. Use for phase 3+ Android build/run/debug.
+description: Build the Android APK: FPC aarch64-android libmain.so (built by tools/android/build-lib.sh) loaded by SDL2's Android activity, packaged with Gradle, installed via adb. Use for phase 3+ Android build/run/debug.
 ---
 # Android packaging
 - SDK: `~/Android/Sdk` (adb, build-tools, platforms). NDK: `$ANDROID_NDK_HOME`. JDK: `~/.local/jdk-21`.

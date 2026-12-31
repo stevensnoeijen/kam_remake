@@ -230,11 +230,7 @@ var
               Result := True;
               Exit;
             end;
-            {$IFDEF FPC}
-            StoreIntReg(IPointer(FVar.Dta));
-            {$ELSE}
             StoreIntReg(IPointer(FVar.Dta^));
-            {$ENDIF}
           end;
         btRecord:
           begin
@@ -363,10 +359,7 @@ begin
         btRecord, btSet, btStaticArray:
           if (res.aType.RealSize <= 16) and not IsManagedResult(res^.aType) then
             case res.aType.RealSize of
-              1: Byte(res.Dta^) := _X0;
-              2: Word(res.Dta^) := _X0;
-              3, 4: Cardinal(res.Dta^) := _X0;
-              5, 6, 7, 8: IPointer(res.Dta^) := _X0;
+              1..8: Move(_X0, res.Dta^, res.aType.RealSize);
               9..16:
                 begin
                   Move(_X0, res.Dta^, 8);
