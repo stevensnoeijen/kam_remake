@@ -76,7 +76,7 @@ type
   public
     OnIdle: TKMSDLIdleEvent;
     OnActivate: TNotifyEvent;
-    // Keyboard, mouse, touch and text events end up here. Input handling is to be plugged in by assigning this handler
+    // Keyboard, mouse, touch and text events end up here, see KM_SDLInput
     OnInput: TKMSDLInputEvent;
 
     constructor Create;
@@ -102,7 +102,7 @@ uses
   Math, KM_CommonUtils,
   Dialogs, Forms,
   dglOpenGL,
-  KM_CommonExceptions, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts;
+  KM_CommonExceptions, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts, KM_SDLInput;
 
 
 // Missing in the SDL2 bindings
@@ -110,13 +110,19 @@ procedure SDL_SetMainReady; cdecl; external SDL_LibName;
 
 
 procedure RunSDLGame;
+var
+  input: TKMSDLInput;
 begin
   // GL drivers and other C libraries expect floating point exceptions to be masked
   SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
 
   try
+    input := nil;
     Application := TKMSDLApplication.Create;
     try
+      input := TKMSDLInput.Create;
+      Application.OnInput := input.HandleEvent;
+
       gMain := TKMMain.Create;
       try
         try
@@ -136,6 +142,7 @@ begin
         FreeAndNil(gMain);
       end;
     finally
+      FreeAndNil(input);
       // Closes the window, so it does not cover the error message
       FreeAndNil(Application);
     end;
