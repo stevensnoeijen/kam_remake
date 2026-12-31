@@ -86,7 +86,7 @@ uses
   KM_System,
   {$ENDIF}
   KromUtils, KM_Log, KM_Points,
-  KM_ResTexts, KM_ResKeyFuncs, KM_ResTilesetTypes;
+  KM_CommonExceptions, KM_ResTexts, KM_ResKeyFuncs, KM_ResTilesetTypes;
 
 
 { TKMResource }
@@ -151,14 +151,35 @@ begin
 end;
 
 
+// Fail early with a readable message if the original game files are not where we expect them
+procedure CheckGameData;
+var
+  msg: string;
+begin
+  if FileExists(GameDataDir + 'data' + PathDelim + 'defines' + PathDelim + 'unit.dat') then Exit;
+
+  msg := 'unit.dat can not be found, Knights and Merchants game data is missing in "' + string(GameDataDir) + '"' + sLineBreak + sLineBreak
+       + 'Set the folder containing the data, Sounds and Music folders with the --data-dir=<path> option'
+       + ' or the KAM_DATA_DIR environment variable.';
+
+  if gLog <> nil then
+    gLog.AddTime(msg);
+
+  // FPC has no madExcept, a plain exception is what gets printed to stderr with exit code 1
+  raise {$IFDEF FPC}Exception{$ELSE}EGameInitError{$ENDIF}.Create(msg);
+end;
+
+
 procedure TKMResource.LoadMainResources(const aLocale: AnsiString = ''; aLoadFullFonts: Boolean = True);
 var
   tileColors: TKMColor3bArray;
 begin
+  CheckGameData;
+
   StepCaption('Reading palettes ...');
   fPalettes := TKMResPalettes.Create;
   //We are using only default palette in the game for now, so no need to load all palettes
-  fPalettes.LoadDefaultPalette(ExeDir + 'data' + PathDelim + 'gfx' + PathDelim);
+  fPalettes.LoadDefaultPalette(GameDataDir + 'data' + PathDelim + 'gfx' + PathDelim);
   gLog.AddTime('Reading palettes done');
 
   fSprites := TKMResSprites.Create(StepRefresh, StepCaption);
@@ -189,7 +210,7 @@ begin
   end;
 
   fMapElements := TKMResMapElements.Create;
-  fMapElements.LoadFromFile(ExeDir + 'data' + PathDelim + 'defines' + PathDelim + 'mapelem.dat');
+  fMapElements.LoadFromFile(GameDataDir + 'data' + PathDelim + 'defines' + PathDelim + 'mapelem.dat');
 
   fSprites.ClearTemp;
 
@@ -209,10 +230,10 @@ begin
   FreeAndNil(gResTexts);
   FreeAndNil(fSounds);
 
-  gResLocales := TKMResLocales.Create(ExeDir + 'data' + PathDelim + 'locales.txt', aLocale);
+  gResLocales := TKMResLocales.Create(GameDataDir + 'data' + PathDelim + 'locales.txt', aLocale);
 
   gResTexts := TKMTextLibraryMulti.Create;
-  gResTexts.LoadLocale(ExeDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', False);
+  gResTexts.LoadLocale(GameDataDir + 'data' + PathDelim + 'text' + PathDelim + 'text.%s.libx', False);
 
   fSounds := TKMResSounds.Create(gResLocales.UserLocale, gResLocales.FallbackLocale, gResLocales.DefaultLocale);
 end;
@@ -249,7 +270,7 @@ begin
   begin
     gLog.AddTime('LoadGameResources ... Interpolations from interp.dat');
     fInterpolation := TKMResInterpolation.Create;
-    fInterpolation.LoadFromFile(ExeDir + 'data' + PathDelim + 'defines' + PathDelim + 'interp.dat');
+    fInterpolation.LoadFromFile(GameDataDir + 'data' + PathDelim + 'defines' + PathDelim + 'interp.dat');
   end;
 
   gLog.AddTime('LoadGameResources ... AlphaShadows: ' + BoolToStr(aAlphaShadows, True) + '. Forced: ' + BoolToStr(aForceReload, True));

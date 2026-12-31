@@ -297,11 +297,11 @@ begin
 
   if SKIP_SOUND then Exit;
 
-  if DirectoryExists(ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(aLocale) + PathDelim) then
+  if DirectoryExists(GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(aLocale) + PathDelim) then
     fLocaleString := aLocale
   else
     // Note that starting from some Windows version, paths `\data\sfx\speech\` and `\data\sfx\speech.\` are treated identical by OS
-    if (aFallback <> '') and DirectoryExists(ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(aFallback) + PathDelim) then
+    if (aFallback <> '') and DirectoryExists(GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(aFallback) + PathDelim) then
       fLocaleString := aFallback // Use fallback voices when primary doesn't exist
     else
       fLocaleString := aDefault; //Use English voices when no language specific voices exist
@@ -323,11 +323,11 @@ var
   entrySize: Integer;
   K: Integer;
 begin
-  if not FileExists(ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'sounds.dat') then Exit;
+  if not FileExists(GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'sounds.dat') then Exit;
 
   memoryStream := TMemoryStream.Create;
   try
-    memoryStream.LoadFromFile(ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'sounds.dat');
+    memoryStream.LoadFromFile(GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'sounds.dat');
     memoryStream.Read(Head, 4);
     memoryStream.Read(fWAVSize, Head.Count*4); //Read Count*4bytes into WAVSize(WaveSizes)
     memoryStream.Read(fTab2, Head.Count*2); //Read Count*2bytes into Tab2(No idea what is it)
@@ -375,7 +375,7 @@ begin
     memoryStream.Free;
   end;
 
-  //ExportCSV(ExeDir + 'export_sounds.csv');
+  //ExportCSV(GameDataDir + 'export_sounds.csv');
   //Halt;
 end;
 
@@ -423,7 +423,7 @@ var
   I: Integer;
   S: TMemoryStream;
 begin
-  ForceDirectories(ExeDir + 'Export'+PathDelim+'SoundsDat'+PathDelim);
+  ForceDirectories(UserDataDir + 'Export'+PathDelim+'SoundsDat'+PathDelim);
 
   for I := 1 to fWavesCount do
   if Length(fWaves[I].Data) > 0 then
@@ -432,7 +432,7 @@ begin
     S.Write(fWaves[I].Head, SizeOf(fWaves[I].Head));
     S.Write(fWaves[I].Data[0], Length(fWaves[I].Data));
     S.Write(fWaves[I].Foot[0], Length(fWaves[I].Foot));
-    S.SaveToFile(ExeDir + 'Export'+PathDelim+'SoundsDat'+PathDelim+'sound_' + int2fix(I, 3) + '_' +
+    S.SaveToFile(UserDataDir + 'Export'+PathDelim+'SoundsDat'+PathDelim+'sound_' + int2fix(I, 3) + '_' +
                  GetEnumName(TypeInfo(TKMSoundEffectOriginal), I) + '.wav');
     S.Free;
   end;
@@ -458,7 +458,7 @@ function TKMResSounds.FileOfWarrior(aUnitType: TKMUnitType; aSound: TKMWarriorSp
 var
   S: UnicodeString;
 begin
-  S := ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(fLocaleString) + PathDelim;
+  S := GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(fLocaleString) + PathDelim;
   if fWarriorUseBackup[aUnitType] then
     S := S + WARRIOR_SFX_FOLDER_BACKUP[aUnitType]
   else
@@ -472,7 +472,7 @@ end;
 
 function TKMResSounds.FileOfNewSFX(aSFX: TSoundFXNew): UnicodeString;
 begin
-  Result := ExeDir + NEW_SFX_FOLDER + NEW_SFX_FILE[aSFX];
+  Result := GameDataDir + NEW_SFX_FOLDER + NEW_SFX_FILE[aSFX];
 end;
 
 
@@ -480,7 +480,7 @@ function TKMResSounds.FileOfNotification(aSound: TKMAttackNotification; aNumber:
 var
   S: UnicodeString;
 begin
-  S := ExeDir + 'data'+PathDelim+'sfx'+PathDelim+'speech.'+UnicodeString(fLocaleString)+ PathDelim + ATTACK_NOTIFICATION[aSound] + int2fix(aNumber,2);
+  S := GameDataDir + 'data'+PathDelim+'sfx'+PathDelim+'speech.'+UnicodeString(fLocaleString)+ PathDelim + ATTACK_NOTIFICATION[aSound] + int2fix(aNumber,2);
   Result := S+'.wav';
 end;
 
@@ -545,7 +545,7 @@ var
   AN: TKMAttackNotification;
   speechPath: string;
 begin
-  speechPath := ExeDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(fLocaleString) + PathDelim;
+  speechPath := GameDataDir + 'data' + PathDelim + 'sfx' + PathDelim + 'speech.' + UnicodeString(fLocaleString) + PathDelim;
 
   //Reset counts from previous locale/unsuccessful load
   FillChar(WarriorSoundCount, SizeOf(WarriorSoundCount), #0);

@@ -233,8 +233,8 @@ begin
   if not WRITE_WALKTO_LOG then Exit;
 
   fExplanationLog := TStringList.Create;
-  if FileExists(ExeDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt') then
-    fExplanationLog.LoadFromFile(ExeDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt');
+  if FileExists(UserDataDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt') then
+    fExplanationLog.LoadFromFile(UserDataDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt');
 end;
 
 
@@ -313,7 +313,7 @@ begin
   begin
     fExplanation := 'WalkTo destroyed at'+floattostr(fUnit.PositionF.X)+':'+floattostr(fUnit.PositionF.Y);
     ExplanationLogAdd;
-    fExplanationLog.SaveToFile(ExeDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt');
+    fExplanationLog.SaveToFile(UserDataDir+'ExpLog'+IntToStr(fUnit.UID)+'.txt');
   end;
 
   FreeAndNil(fExplanationLog);

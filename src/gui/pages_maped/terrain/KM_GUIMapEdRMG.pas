@@ -738,7 +738,7 @@ begin
       // Call RMG
       fRMG.GenerateMap(True);
       // Save map
-      gGame.SaveMapEditor(Format('%s\%s\%s\%s.dat',[ExtractFilePath(ParamStr(0)), MAPS_MP_FOLDER_NAME, MAPS_RMG_NAME, MAPS_RMG_NAME]));
+      gGame.SaveMapEditor(Format('%s\%s\%s\%s.dat',[GameDataDir, MAPS_MP_FOLDER_NAME, MAPS_RMG_NAME, MAPS_RMG_NAME]));
     finally
       gGame.Free;
       gGame := nil;

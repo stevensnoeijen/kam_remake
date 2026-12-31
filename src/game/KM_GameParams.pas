@@ -203,7 +203,7 @@ begin
 
   missionRel := MissionFileRel;
   if missionRel <> '' then
-    Result := ExeDir + missionRel;
+    Result := GameAbsPath(missionRel);
 end;
 
 procedure TKMGameParams.SetBlockPointer(aBlockPointer: Boolean);

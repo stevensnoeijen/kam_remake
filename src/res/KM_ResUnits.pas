@@ -529,7 +529,7 @@ begin
   for UT := Low(TKMUnitType) to High(TKMUnitType) do
     fItems[UT] := TKMUnitSpec.Create(UT);
 
-  LoadUnitsDat(ExeDir + 'data' + PathDelim + 'defines' + PathDelim + 'unit.dat');
+  LoadUnitsDat(GameDataDir + 'data' + PathDelim + 'defines' + PathDelim + 'unit.dat');
 
   //ExportCSV(ExeDir + 'units.original.csv');
   PatchUnitSpec;
@@ -691,7 +691,7 @@ var
   S: TKMemoryStream;
   I: Integer;
 begin
-  Assert(FileExists(aPath), Format('unit.dat can not be found at "%s"', [ExtractRelativePath(ExeDir, aPath)]));
+  Assert(FileExists(aPath), Format('unit.dat can not be found at "%s"', [aPath]));
 
   S := TKMemoryStreamBinary.Create;
   try

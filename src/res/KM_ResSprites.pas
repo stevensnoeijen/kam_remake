@@ -1472,7 +1472,7 @@ begin
 
     if aFillGFXData and DBG_EXPORT_SPRITE_ATLASES and (fRT in EXPORT_SPRITE_ATLASES_LIST) then
       SaveToPng(aSpriteInfo[I].Width, aSpriteInfo[I].Height, atlasData,
-        ExeDir + 'Export\GenTextures\' + RX_INFO[fRT].FileName + '_' + SPRITE_TYPE_EXPORT_NAME[aMode] + IntToStr(I) + '.png');
+        UserDataDir + 'Export\GenTextures\' + RX_INFO[fRT].FileName + '_' + SPRITE_TYPE_EXPORT_NAME[aMode] + IntToStr(I) + '.png');
   end;
 end;
 
@@ -1597,7 +1597,7 @@ begin
         if ((not aIsRXA and DBG_EXPORT_SPRITE_ATLASES) or (aIsRXA and DBG_EXPORT_SPRITE_ATLASES_RXA))
         and (fRT in EXPORT_SPRITE_ATLASES_LIST) then
           SaveToPng(Container.Width, Container.Height, Data,
-            ExeDir + 'Export\GenTextures\' + RX_INFO[fRT].FileName + IfThen(aIsRXA, '_rxa_', '_') + SPRITE_TYPE_EXPORT_NAME[SAT] + IntToStr(texID) + '.png');
+            UserDataDir + 'Export\GenTextures\' + RX_INFO[fRT].FileName + IfThen(aIsRXA, '_rxa_', '_') + SPRITE_TYPE_EXPORT_NAME[SAT] + IntToStr(texID) + '.png');
       end;
     end;
   {$ENDIF}
@@ -1909,7 +1909,7 @@ end;
 
 function TKMResSprites.GetSpritesRXAFilePath(aRT: TRXType): string;
 begin
-  Result := ExeDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxa';
+  Result := GameDataDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxa';
 end;
 
 
@@ -2030,23 +2030,23 @@ function TKMResSprites.LoadSprites(aRT: TRXType; aAlphaShadows: Boolean): Boolea
 begin
   gLog.AddTime('Load Sprites started');
   Result := False;
-  if aAlphaShadows and FileExists(ExeDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '_a.rxx') then
+  if aAlphaShadows and FileExists(GameDataDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '_a.rxx') then
   begin
-    fSprites[aRT].LoadFromRXXFile(ExeDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '_a.rxx');
+    fSprites[aRT].LoadFromRXXFile(GameDataDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '_a.rxx');
     Result := True;
   end
   else
-  if FileExists(ExeDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxx') then
+  if FileExists(GameDataDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxx') then
   begin
-    fSprites[aRT].LoadFromRXXFile(ExeDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxx');
+    fSprites[aRT].LoadFromRXXFile(GameDataDir + 'data' + PathDelim + 'Sprites' + PathDelim + RX_INFO[aRT].FileName + '.rxx');
     Result := True;
   end
   else
     Exit;
 
-  fSprites[aRT].OverloadRXDataFromFolder(ExeDir + 'Sprites' + PathDelim, nil); // Legacy support
+  fSprites[aRT].OverloadRXDataFromFolder(GameDataDir + 'Sprites' + PathDelim, nil); // Legacy support
   // 'Sprites' folder name confused some of the players, cause there is already data/Sprites folder
-  fSprites[aRT].OverloadRXDataFromFolder(ExeDir + 'Modding graphics' + PathDelim, nil);
+  fSprites[aRT].OverloadRXDataFromFolder(GameDataDir + 'Modding graphics' + PathDelim, nil);
 
   gLog.AddTime('Load Sprites Done');
 
@@ -2166,7 +2166,7 @@ procedure TKMResSprites.ExportToPNG(aRT: TRXType);
 begin
   if LoadSprites(aRT, False) then
   begin
-    fSprites[aRT].ExportAllSpritesFromRXData(ExeDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rx' + PathDelim);
+    fSprites[aRT].ExportAllSpritesFromRXData(UserDataDir + 'Export' + PathDelim + RX_INFO[aRT].FileName + '.rx' + PathDelim);
     ClearTemp;
   end;
 end;
@@ -2248,9 +2248,9 @@ begin
         lsGenMain:      ;
         lsOverload:     begin
                           Log('OverloadFromFolder RT = ' + GetEnumName(TypeInfo(TRXType), Integer(RXType)));
-                          fResSprites[RXType].OverloadGeneratedFromFolder(fAlphaShadows, ExeDir + 'Sprites' + PathDelim, True, IsTerminated); // Legacy support
+                          fResSprites[RXType].OverloadGeneratedFromFolder(fAlphaShadows, GameDataDir + 'Sprites' + PathDelim, True, IsTerminated); // Legacy support
                           // 'Sprites' folder name confused some of the players, cause there is already data/Sprites folder
-                          fResSprites[RXType].OverloadGeneratedFromFolder(fAlphaShadows, ExeDir + 'Modding graphics' + PathDelim, True, IsTerminated);
+                          fResSprites[RXType].OverloadGeneratedFromFolder(fAlphaShadows, GameDataDir + 'Modding graphics' + PathDelim, True, IsTerminated);
                           Log('DONE OverloadFromFolder RT = ' + GetEnumName(TypeInfo(TRXType), Integer(RXType)));
                         end;
         lsGenOverload:  ;

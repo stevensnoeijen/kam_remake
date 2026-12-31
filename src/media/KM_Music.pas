@@ -122,10 +122,10 @@ begin
   fIsInitialized := True;
   fEnabled := True;
 
-  if not DirectoryExists(ExeDir + 'Music') then
-    ForceDirectories(ExeDir + 'Music');
+  if DirectoryExists(GameDataDir) and not DirectoryExists(GameDataDir + 'Music') then
+    ForceDirectories(GameDataDir + 'Music');
 
-  ScanTracks(ExeDir + 'Music' + PathDelim);
+  ScanTracks(GameDataDir + 'Music' + PathDelim);
 
 
   {$IFDEF USELIBZPLAY}
@@ -682,7 +682,7 @@ end;
 
 (*
 //Doesn't work unless you change volume in Windows?
-s:= ExeDir + 'Music\SpiritOrig.mid';
+s:= GameDataDir + 'Music\SpiritOrig.mid';
 {PlayMidiFile(s);
 {StartSound(Form1.Handle, s);}
 MCISendString(PChar('play ' + s), nil, 0, 0);}

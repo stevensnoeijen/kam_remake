@@ -219,7 +219,7 @@ begin
 
   Lock;
   try
-    dest := ExeDir + MAP_FOLDER_NAME[aMapKind] + PathDelim + aName + PathDelim;
+    dest := GameAbsPath(MAP_FOLDER_NAME[aMapKind]) + PathDelim + aName + PathDelim;
     Assert(fMaps[aIndex].Dir <> dest);
 
     KMMoveFolder(fMaps[aIndex].Dir, dest);
@@ -433,13 +433,13 @@ end;
 
 class function TKMapsCollection.FullPath(const aName, aExt: string; aMapKind: TKMMapKind): string;
 begin
-  Result := ExeDir + MAP_FOLDER_NAME[aMapKind] + PathDelim + aName + PathDelim + aName + aExt;
+  Result := GameAbsPath(MAP_FOLDER_NAME[aMapKind]) + PathDelim + aName + PathDelim + aName + aExt;
 end;
 
 
 class function TKMapsCollection.FullPath(const aDirName, aFileName, aExt: string; aMapKind: TKMMapKind): string;
 begin
-  Result := ExeDir + MAP_FOLDER_NAME[aMapKind] + PathDelim + aDirName + PathDelim + aFileName + aExt;
+  Result := GameAbsPath(MAP_FOLDER_NAME[aMapKind]) + PathDelim + aDirName + PathDelim + aFileName + aExt;
 end;
 
 

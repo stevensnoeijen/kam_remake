@@ -173,7 +173,7 @@ begin
   else
   begin
     AttachFile(sharedSettingsPath + SETTINGS_FILE);
-    AttachFile(ExeDir + SETTINGS_FILE);
+    AttachFile(UserDataDir + SETTINGS_FILE);
   end;
 
   if gServerSettings <> nil then
@@ -181,7 +181,7 @@ begin
   else
   begin
     AttachFile(sharedSettingsPath + SERVER_SETTINGS_FILE);
-    AttachFile(ExeDir + SERVER_SETTINGS_FILE);
+    AttachFile(UserDataDir + SERVER_SETTINGS_FILE);
   end;
 end;
 

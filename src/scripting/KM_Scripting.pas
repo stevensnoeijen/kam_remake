@@ -1798,8 +1798,8 @@ begin
   try
     IFPS3DataToText(fByteCode, s);
     SL.Text := s;
-    ForceDirectories(ExeDir  + 'Export' + PathDelim);
-    SL.SaveToFile(ExeDir + 'Export' + PathDelim + 'script_DataText.txt');
+    ForceDirectories(UserDataDir + 'Export' + PathDelim);
+    SL.SaveToFile(UserDataDir + 'Export' + PathDelim + 'script_DataText.txt');
   finally
     SL.Free;
   end;
@@ -1815,8 +1815,8 @@ begin
   SL := TStringList.Create;
   try
     SL.Text := fScriptCode;
-    ForceDirectories(ExeDir  + 'Export' + PathDelim);
-    SL.SaveToFile(ExeDir + 'Export' + PathDelim + 'script_code.script');
+    ForceDirectories(UserDataDir + 'Export' + PathDelim);
+    SL.SaveToFile(UserDataDir + 'Export' + PathDelim + 'script_code.script');
   finally
     SL.Free;
   end;
@@ -1884,6 +1884,7 @@ procedure TKMScripting.Load(LoadStream: TKMemoryStream);
 var
   I: Integer;
   V: PIFVariant;
+  logFile: UnicodeString;
 begin
   RecreateValidationIssues;
 
@@ -1908,7 +1909,10 @@ begin
   end;
 
   //The log path can't be stored in the save since it might be in MapsMP or MapsDL on different clients
-  fErrorHandler.ScriptLogFile := ExeDir + ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT);
+  logFile := UserDataDir + ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT);
+  if HasSeparateUserDir then
+    ForceDirectories(ExtractFilePath(logFile)); // Mission folder exists only in the game data dir
+  fErrorHandler.ScriptLogFile := logFile;
 end;
 
 

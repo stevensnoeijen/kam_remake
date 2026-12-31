@@ -562,7 +562,7 @@ end;
 
 class function TKMSavesCollection.Path(const aName: UnicodeString; aIsMultiplayer: Boolean): UnicodeString;
 begin
-  Result := ExeDir + GetSaveFolder(aIsMultiplayer) + PathDelim + aName + PathDelim;
+  Result := UserDataDir + GetSaveFolder(aIsMultiplayer) + PathDelim + aName + PathDelim;
 end;
 
 
@@ -751,7 +751,7 @@ var
   save: TKMSaveInfo;
 begin
   try
-    pathToSaves := ExeDir + TKMSavesCollection.GetSaveFolder(fMultiplayerPath) + PathDelim;
+    pathToSaves := UserDataDir + TKMSavesCollection.GetSaveFolder(fMultiplayerPath) + PathDelim;
 
     if not DirectoryExists(pathToSaves) then Exit;
 

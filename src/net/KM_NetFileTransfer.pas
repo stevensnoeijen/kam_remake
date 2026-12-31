@@ -299,7 +299,7 @@ begin
   case fType of
     kttMap:   begin
                 //Create downloads folder if it's missing
-                fileName := ExeDir + MAPS_DL_FOLDER_NAME;
+                fileName := UserDataDir + MAPS_DL_FOLDER_NAME;
                 if not DirectoryExists(fileName) then
                   CreateDir(fileName);
                 //Create map folder if it is missing

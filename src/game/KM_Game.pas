@@ -579,7 +579,7 @@ begin
   if fParams.IsMultiPlayerOrSpec then
     fSetMissionFileSP('') // In MP map could be in DL or MP folder, so don't store path
   else
-    fSetMissionFileSP(ExtractRelativePath(ExeDir, aMissionFullFilePath)); // We store relative path
+    fSetMissionFileSP(GameRelPath(aMissionFullFilePath)); // We store relative path
 
   fLoadFromFileRel := '';
   fLastSaveFileRel := '';
@@ -1519,7 +1519,7 @@ begin
   end;
 
   fParams.Name := TruncateExt(ExtractFileName(aPathName));
-  fSetMissionFileSP(ExtractRelativePath(ExeDir, aPathName));
+  fSetMissionFileSP(GameRelPath(aPathName));
 
   // Append empty players in place of removed ones
   gHands.AddPlayers(MAX_HANDS - gHands.Count);
@@ -1573,7 +1573,7 @@ end;
 // Used to restart game / replay while debugging
 procedure TKMGame.RestartReplay;
 begin
-  gGameApp.NewGameReplay(ChangeFileExt(ExeDir + fLastSaveFileRel, EXT_SAVE_BASE_DOT));
+  gGameApp.NewGameReplay(ChangeFileExt(GameAbsPath(fLastSaveFileRel), EXT_SAVE_BASE_DOT));
 end;
 
 
@@ -1587,7 +1587,7 @@ end;
 
 function TKMGame.GetMapFilePath(const aFileName: UnicodeString; const aExt: UnicodeString): UnicodeString;
 begin
-  Result := ExeDir + ChangeFileExt(fParams.MissionFileRel, '.' + aFileName) + aExt;
+  Result := GameAbsPath(ChangeFileExt(fParams.MissionFileRel, '.' + aFileName)) + aExt;
 end;
 
 
@@ -1598,7 +1598,7 @@ var
   camp: TKMCampaign;
 begin
   // check for MissionPath\MissionName.SoundName.locale.ext
-  Result := GetLocalizedFilePath(ExeDir + ChangeFileExt(fParams.MissionFileRel, '.' + string(aSound)),
+  Result := GetLocalizedFilePath(GameAbsPath(ChangeFileExt(fParams.MissionFileRel, '.' + string(aSound))),
                                  gResLocales.UserLocale, gResLocales.FallbackLocale, AUDIO_EXT[aAudioFormat]);
 
   // Try to load Campaign specific audio file in the campaign Sounds folder (not mission specific)
@@ -2409,13 +2409,13 @@ begin
       gGameSettings.MenuSPSaveFileName := aSaveName;
 
     // Remember which savegame to try to restart (if game was not saved before)
-    fLastSaveFileRel := ExtractRelativePath(ExeDir, fullPath);
+    fLastSaveFileRel := GameRelPath(fullPath);
 
     newSaveName := SaveName(aSaveName, EXT_SAVE_BASE, fParams.IsMultiplayer);
     // Copy basesave so we have a starting point for replay
     if fParams.IsReplay then
     begin
-      loadFrom := ChangeFileExt(ExeDir + fLoadFromFileRel, EXT_SAVE_BASE_DOT);
+      loadFrom := ChangeFileExt(GameAbsPath(fLoadFromFileRel), EXT_SAVE_BASE_DOT);
       // Game was saved from replay (.bas file)
       if FileExists(loadFrom) then
         {$IFDEF WDC}
@@ -2678,7 +2678,7 @@ var
   gameMPLocalData: TKMGameMPLocalData;
   {$IFDEF DBG_RNG_SPY} rngPath: UnicodeString; {$ENDIF}
 begin
-  fLoadFromFileRel := ChangeFileExt(ExtractRelativePath(ExeDir, aPathName), EXT_SAVE_MAIN_DOT);
+  fLoadFromFileRel := ChangeFileExt(GameRelPath(aPathName), EXT_SAVE_MAIN_DOT);
   fLastSaveFileRel := fLoadFromFileRel; // We set last save to the loaded file, so we will be able to restart from this point
 
   gLog.AddTime('Loading game from: ' + aPathName);
@@ -2709,7 +2709,7 @@ begin
     begin
       gameMPLocalData := TKMGameMPLocalData.Create;
       try
-        gameMPLocalData.LoadFromFile(ChangeFileExt(ExtractRelativePath(ExeDir, aPathName), EXT_SAVE_MP_LOCAL_DOT));
+        gameMPLocalData.LoadFromFile(ChangeFileExt(GameRelPath(aPathName), EXT_SAVE_MP_LOCAL_DOT));
         fLastReplayTickLocal := gameMPLocalData.LastReplayTick;
       finally
         FreeAndNil(gameMPLocalData);
@@ -2834,7 +2834,7 @@ begin
   begin
     KMDeleteFile(SaveName('basesave', EXT_SAVE_BASE, fParams.IsMultiPlayerOrSpec));
     ForceDirectories(SavePath('basesave', fParams.IsMultiPlayerOrSpec)); // basesave directory could not exist at this moment, if this is the first game ever, f.e.
-    KMCopyFile(ChangeFileExt(ExeDir + fLoadFromFileRel, EXT_SAVE_BASE_DOT), SaveName('basesave', EXT_SAVE_BASE, fParams.IsMultiPlayerOrSpec));
+    KMCopyFile(ChangeFileExt(GameAbsPath(fLoadFromFileRel), EXT_SAVE_BASE_DOT), SaveName('basesave', EXT_SAVE_BASE, fParams.IsMultiPlayerOrSpec));
   end;
 
   // Repeat mission init if necessary
