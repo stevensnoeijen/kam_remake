@@ -4,7 +4,7 @@ unit KM_SDLMain;
 // Has nothing platform-specific in it, so it fits any platform that SDL2 supports
 interface
 uses
-  Classes, Types,
+  Classes, SysUtils, Types,
   SDL2,
   KM_CommonTypes, KM_GameTypes, KM_RenderControl, KM_WindowParams, KM_Defaults;
 
@@ -67,7 +67,12 @@ type
   private
     fMainForm: TKMSDLFormMain;
     fTerminated: Boolean;
+    fFocusLost: Boolean;
+    fFocusLostTime: Cardinal;
     procedure HandleEvent(const aEvent: TSDL_Event);
+    procedure MinimizeInactive;
+    procedure HandleException(E: Exception);
+    procedure StopGame;
   public
     OnIdle: TKMSDLIdleEvent;
     OnActivate: TNotifyEvent;
@@ -94,10 +99,10 @@ var
 
 implementation
 uses
-  SysUtils, Math,
+  Math,
   Dialogs, Forms,
   dglOpenGL,
-  KM_CommonExceptions, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts;
+  KM_CommonExceptions, KM_CommonUtils, KM_Log, KM_Main, KM_MainSettings, KM_ResTexts;
 
 
 // Missing in the SDL2 bindings
@@ -114,8 +119,19 @@ begin
     try
       gMain := TKMMain.Create;
       try
-        if gMain.Start then
-          Application.Run;
+        try
+          if gMain.Start then
+            Application.Run;
+        except
+          on E: Exception do
+          begin
+            // Log it now, stopping the game closes the log
+            if gLog <> nil then
+              gLog.AddTime('Exception: ' + E.ClassName + ': ' + E.Message);
+            Application.StopGame;
+            raise;
+          end;
+        end;
       finally
         FreeAndNil(gMain);
       end;
@@ -134,8 +150,6 @@ begin
     // There is no madExcept, so show what has failed (f.e. missing game data)
     on E: Exception do
     begin
-      if gLog <> nil then
-        gLog.AddTime('Exception: ' + E.ClassName + ': ' + E.Message);
       {$IFDEF UNIX} WriteLn(StdErr, E.ClassName, ': ', E.Message); {$ENDIF}
       ExitCode := 1;
       MessageDlg(UnicodeString(E.Message), mtError, [mbOk], 0);
@@ -418,6 +432,12 @@ begin
 
                         if (aEvent.window.event = SDL_WINDOWEVENT_FOCUS_GAINED) and Assigned(OnActivate) then
                           OnActivate(Self);
+
+                        if aEvent.window.event = SDL_WINDOWEVENT_FOCUS_LOST then
+                        begin
+                          fFocusLost := True;
+                          fFocusLostTime := TimeGet;
+                        end;
                       end;
 
     SDL_KEYDOWN:      if (aEvent.key.keysym.sym = SDLK_RETURN) and (aEvent.key.keysym.mod_ and KMOD_ALT <> 0) then
@@ -452,8 +472,25 @@ begin
   while not fTerminated and (SDL_PollEvent(@event) <> 0) do
     HandleEvent(event);
 
+  MinimizeInactive;
+
   // Run methods that other threads have asked to run in the main one (TThread.Synchronize, TFPTimer)
   CheckSynchronize;
+end;
+
+
+// Prevent the fullscreen window from being in the way when alt-tabbing, same as TKMMain.DoDeactivate does in the LCL build
+procedure TKMSDLApplication.MinimizeInactive;
+const
+  FOCUS_LOST_DELAY = 300; // In ms. Focus can be lost for a moment while the window goes fullscreen
+begin
+  if fTerminated or not fFocusLost or (TimeSince(fFocusLostTime) < FOCUS_LOST_DELAY) then Exit;
+
+  fFocusLost := False;
+  {$IFNDEF ANDROID} // The OS takes care of it there
+  if fMainForm.RenderArea.IsFullscreen and not Active then
+    fMainForm.RenderArea.Minimize;
+  {$ENDIF}
 end;
 
 
@@ -462,12 +499,78 @@ var
   done: Boolean;
 begin
   while not fTerminated do
-  begin
+  try
     ProcessMessages;
 
     // OnIdle sleeps when there is nothing to do
     if not fTerminated and Assigned(OnIdle) then
       OnIdle(Self, done);
+  except
+    // An exception must not end the game right away, same as in the LCL main loop
+    on E: Exception do
+      HandleException(E);
+  end;
+end;
+
+
+// Let the player choose if the game goes on
+procedure TKMSDLApplication.HandleException(E: Exception);
+const
+  BTN_CONTINUE = 1;
+  BTN_QUIT = 2;
+var
+  text: UTF8String;
+  pressed: Integer;
+  buttons: array [0..1] of TSDL_MessageBoxButtonData;
+  data: TSDL_MessageBoxData;
+begin
+  if E is EAbort then Exit; // Silent exception
+
+  if gLog <> nil then
+    gLog.AddTime('Exception: ' + E.ClassName + ': ' + E.Message);
+  {$IFDEF UNIX} WriteLn(StdErr, E.ClassName, ': ', E.Message); {$ENDIF}
+
+  text := UTF8Encode(UnicodeString(E.Message)) + #10#10 +
+          'Press Continue to ignore the error and risk data corruption.' + #10 +
+          'Press Quit to close the game.';
+
+  FillChar(buttons, SizeOf(buttons), #0);
+  buttons[0].flags := SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT or SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT;
+  buttons[0].buttonid := BTN_CONTINUE;
+  buttons[0].text := 'Continue';
+  buttons[1].buttonid := BTN_QUIT;
+  buttons[1].text := 'Quit';
+
+  FillChar(data, SizeOf(data), #0);
+  data.flags := SDL_MESSAGEBOX_ERROR or SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+  data.title := 'KaM Remake';
+  data._message := PAnsiChar(text);
+  data.numbuttons := Length(buttons);
+  data.buttons := @buttons[0];
+
+  // Quit if the box can't be shown, otherwise an exception on every frame would be an endless loop that nobody sees
+  if (SDL_ShowMessageBox(@data, @pressed) <> 0) or (pressed = BTN_QUIT) then
+  begin
+    ExitCode := 1;
+    StopGame;
+  end;
+end;
+
+
+// Close the game after an error. Does not ask for a confirmation and always succeeds
+procedure TKMSDLApplication.StopGame;
+begin
+  Terminate;
+
+  // There is no handler if the game is stopped already
+  if not Assigned(fMainForm.OnClose) then Exit;
+
+  fMainForm.OnClose := nil;
+  try
+    gMain.Stop(fMainForm); // Saves the settings
+  except
+    on E: Exception do
+      {$IFDEF UNIX} WriteLn(StdErr, 'Can''t stop the game: ', E.ClassName, ': ', E.Message) {$ENDIF};
   end;
 end;
 

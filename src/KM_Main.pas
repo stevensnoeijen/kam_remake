@@ -383,7 +383,7 @@ begin
 
   Application.OnIdle := DoIdle;
   Application.OnActivate := DoActivate;
-  {$IFNDEF USE_SDL2} // SDL minimizes the fullscreen window on its own
+  {$IFNDEF USE_SDL2} // See TKMSDLApplication.MinimizeInactive
   Application.OnDeactivate := DoDeactivate;
   Application.OnRestore := DoRestore; //OnActivate seems to happen at the wrong times, OnRestore happens when alt-tabbing back in full screen mode
   {$ENDIF}
@@ -734,7 +734,11 @@ begin
   // Should be made before GameApp creation, otherwise window position will not be set correctly
   // (its prbably because it will be overwritten, on gGameApp creation)
   if not gMainSettings.FullScreen then
-    fFormMain.ShowInWindow;
+    fFormMain.ShowInWindow
+  {$IFDEF USE_SDL2}
+  else
+    fFormMain.ShowFullscreen // There are no videos to wait for, so show the loading progress in fullscreen too
+  {$ENDIF};
 
   //It's required to re-init whole OpenGL related things when RC gets toggled fullscreen
   FreeThenNil(gGameApp); //Saves all settings into ini file in midst
@@ -748,8 +752,10 @@ begin
 
   // Will show fullscreen form and play videos
   // We need to start it after GameApp creation, since we need gResLocales to load proper video file by loaded locale
+  {$IFNDEF USE_SDL2}
   if gMainSettings.FullScreen then
     fFormMain.ShowFullscreen;
+  {$ENDIF}
 
   // Check if player has all permissions on game folder. Close the app if not
   // Check is done after gGameApp creating because we want to load texts first to show traslated error message
