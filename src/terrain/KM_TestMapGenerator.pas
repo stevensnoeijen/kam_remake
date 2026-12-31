@@ -234,7 +234,7 @@ begin
     // Change map settings
     SetMapSettings();
     // Save map MP = MAPS_MP_FOLDER_NAME, SP = MAPS_FOLDER_NAME
-    gGame.SaveMapEditor(Format('%s\%s\%s\%s.dat',[GameDataDir, MAPS_FOLDER_NAME, aMapName, aMapName]));
+    gGame.SaveMapEditor(GameDataDir + MAPS_FOLDER_NAME + PathDelim + aMapName + PathDelim + aMapName + '.dat');
   finally
     gGame.Free;
     gGame := nil;

@@ -1884,7 +1884,6 @@ procedure TKMScripting.Load(LoadStream: TKMemoryStream);
 var
   I: Integer;
   V: PIFVariant;
-  logFile: UnicodeString;
 begin
   RecreateValidationIssues;
 
@@ -1909,10 +1908,7 @@ begin
   end;
 
   //The log path can't be stored in the save since it might be in MapsMP or MapsDL on different clients
-  logFile := UserDataDir + ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT);
-  if HasSeparateUserDir then
-    ForceDirectories(ExtractFilePath(logFile)); // Mission folder exists only in the game data dir
-  fErrorHandler.ScriptLogFile := logFile;
+  fErrorHandler.ScriptLogFile := GameAbsPath(ChangeFileExt(gGameParams.MissionFileRel, SCRIPT_LOG_EXT));
 end;
 
 

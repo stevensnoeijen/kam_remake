@@ -2709,7 +2709,7 @@ begin
     begin
       gameMPLocalData := TKMGameMPLocalData.Create;
       try
-        gameMPLocalData.LoadFromFile(ChangeFileExt(GameRelPath(aPathName), EXT_SAVE_MP_LOCAL_DOT));
+        gameMPLocalData.LoadFromFile(ChangeFileExt(aPathName, EXT_SAVE_MP_LOCAL_DOT));
         fLastReplayTickLocal := gameMPLocalData.LastReplayTick;
       finally
         FreeAndNil(gameMPLocalData);

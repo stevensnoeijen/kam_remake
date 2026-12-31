@@ -1105,6 +1105,8 @@ function HasSeparateUserDir: Boolean;
 function DirForRelPath(const aRelPath: UnicodeString): UnicodeString;
 function GameAbsPath(const aRelPath: UnicodeString): UnicodeString;
 function GameRelPath(const aFullPath: UnicodeString): UnicodeString;
+// Where to write a file which by default sits next to a game data file
+function UserWritablePath(const aFullPath: UnicodeString): UnicodeString;
 
 implementation
 uses
@@ -1188,7 +1190,21 @@ begin
 end;
 
 
-// --<aSwitch>=<dir> from the command line has priority over the environment variable
+function UserWritablePath(const aFullPath: UnicodeString): UnicodeString;
+var
+  relPath: UnicodeString;
+begin
+  Result := aFullPath;
+  if not HasSeparateUserDir then Exit;
+
+  relPath := GameRelPath(aFullPath);
+  // Leave paths outside of the game dirs as they are
+  if (Copy(relPath, 1, 2) <> '..') and (ExtractFileDrive(string(relPath)) = '') then
+    Result := UserDataDir + relPath;
+end;
+
+
+// --<aSwitch>=<dir> or --<aSwitch> <dir> from the command line has priority over the environment variable
 function ReadDirOverride(const aSwitch, aEnvVar: string): UnicodeString;
 var
   I: Integer;
@@ -1198,7 +1214,10 @@ begin
 
   for I := 1 to ParamCount do
     if Pos('--' + aSwitch + '=', ParamStr(I)) = 1 then
-      dir := Copy(ParamStr(I), Length(aSwitch) + 4, MaxInt);
+      dir := Copy(ParamStr(I), Length(aSwitch) + 4, MaxInt)
+    else
+    if (ParamStr(I) = '--' + aSwitch) and (I < ParamCount) and (Copy(ParamStr(I + 1), 1, 2) <> '--') then
+      dir := ParamStr(I + 1);
 
   if dir = '' then
     Result := ''
