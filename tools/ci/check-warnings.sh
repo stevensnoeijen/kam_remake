@@ -7,8 +7,9 @@ set -eu
 log=${1:?usage: check-warnings.sh <build.log>}
 baseline=$(cat "$(dirname "$0")/warnings-baseline.txt")
 
-# Only compiler messages "file(line,col) Warning: (id) text", not lazbuild's own warnings
-warnings=$(grep -E '\([0-9]+(,[0-9]+)?\) Warning: ' "$log" || true)
+# Only compiler messages "file(line,col) Warning: (id) text", not lazbuild's own warnings.
+# Lazarus' own sources are skipped: whether lazbuild rebuilds its packages depends on the machine.
+warnings=$(grep -E '\([0-9]+(,[0-9]+)?\) Warning: ' "$log" | grep -vE '^/usr/(lib|share)/lazarus/' || true)
 if ! grep -q 'lines compiled' "$log"; then
   echo "check-warnings: $log has no finished compilation" >&2
   exit 1
