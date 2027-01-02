@@ -773,30 +773,31 @@ begin
   if not Button_Start.Enabled then
     Exit;
 
+  map := nil;
   fMaps.Lock;
   try
     for I := 0 to fMaps.Count - 1 do
       if fLastMapCRC = fMaps[I].MapAndDatCRC then
       begin
         map := fMaps[I]; //save map locally, cause we will unlock fMaps before using it
-
-        //Unlock before TerminateScan,
-        //or we can get deadlock when try to start game quickly while scanning is still in progress
-        //it could be done if press Enter to start the game just after entering SP maps list menu
-        fMaps.Unlock;
-        //Scan should be terminated, as it is no longer needed
-        fMaps.TerminateScan;
-
-        //Provide mission FileName mask and title here
-        if Assigned(OnNewSingleMap) then
-          OnNewSingleMap(map.FullPath('.dat'), map.Name, fSingleLoc, fSingleColor, fDifficulty, fAIType);
-        Exit;
+        Break;
       end;
   finally
-    //Even if Exit; happens Unlock will be called anyway
-    //Double call Unlock should not harm
-    //we just allow other threads to use code after that point
+    //Unlock before TerminateScan, or we can get deadlock when try to start game quickly while scanning is still
+    //in progress (f.e. pressing Enter just after entering SP maps list menu).
+    //Unlock only once: releasing a lock we don't hold raises EThreadError on pthreads
     fMaps.Unlock;
+  end;
+
+  if map <> nil then
+  begin
+    //Scan should be terminated, as it is no longer needed
+    fMaps.TerminateScan;
+
+    //Provide mission FileName mask and title here
+    if Assigned(OnNewSingleMap) then
+      OnNewSingleMap(map.FullPath('.dat'), map.Name, fSingleLoc, fSingleColor, fDifficulty, fAIType);
+    Exit;
   end;
 
   raise Exception.Create('We should NOT reach here, since we checked that the start button was enabled'); //We should NOT reach here, since we checked that the start button was enabled
