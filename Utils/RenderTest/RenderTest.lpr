@@ -794,7 +794,13 @@ begin
       if I = 8 then
         color := $FF1616FF; // DELETE_COLOR
       if (I + K) mod 4 = 3 then
-        DrawMapSprite(aMode, TexAlpha, 0, K * 0.55 + 0.1, I * 0.6 + 1, color, 0)
+      begin
+        // Without a mask. TKMRenderPool.RenderSprite keeps the mask of the previous sprite and hides it with a transparent color
+        if (aMode = dmLegacy) or Odd(I) then
+          DrawMapSprite(aMode, TexAlpha, 0, K * 0.55 + 0.1, I * 0.6 + 1, color, 0)
+        else
+          DrawMapSprite(aMode, TexAlpha, TexMask, K * 0.55 + 0.1, I * 0.6 + 1, color, 0);
+      end
       else
         DrawMapSprite(aMode, TexSprite, TexMask, K * 0.55 + 0.1, I * 0.6 + 1, color, TEAM[(I + K) mod 4]);
     end;

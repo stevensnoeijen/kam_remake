@@ -69,6 +69,7 @@ type
     fTabletsList: TKMPointTagList;
     fMarksList: TKMPointTagList;
     fHouseOutline: TKMPointList;
+    fLastTeamMask: Cardinal; // Last used texture with team color masks, see RenderSprite
 
     procedure ApplyTransform;
     procedure SetLineWidth(aWidth: Single);
@@ -301,15 +302,11 @@ end;
 procedure TKMRenderPool.SetDefaultRenderParams;
 begin
   SetLineWidth(fViewport.Zoom * 2);
-  gRenderBatch.PointSize := fViewport.Zoom * 5;
   gRenderBatch.LineSmooth := True;
 
   // Same for TKMRenderAux
   if not TKMRender.IsGLES then
-  begin
-    glPointSize(fViewport.Zoom * 5);
     glEnable(GL_LINE_SMOOTH);
-  end;
 end;
 
 
@@ -326,10 +323,13 @@ begin
 
   ApplyTransform;
 
+  // Textures could have been reloaded since the last frame
+  fLastTeamMask := 0;
+
   // UI is drawn on top of us and has its own lines
   gRenderBatch.PushLineState;
   if not TKMRender.IsGLES then
-    glPushAttrib(GL_LINE_BIT or GL_POINT_BIT); // For TKMRenderAux, see SetDefaultRenderParams
+    glPushAttrib(GL_LINE_BIT); // For TKMRenderAux, see SetDefaultRenderParams
   try
     SetDefaultRenderParams;
 
@@ -1258,8 +1258,17 @@ begin
     // Houses have no team color (transparent), their Alt is for the construction steps
     if (Alt.TexID <> 0) and (aColor shr 24 <> 0) then
     begin
+      fLastTeamMask := Alt.TexID;
       gRenderBatch.UseTeamColor(Tex.TexID, Alt.TexID);
       gRenderBatch.Color2(aColor);
+    end
+    else
+    // Change of the shader or of the mask texture splits the batch.
+    // So keep both and hide the mask with a transparent team color, that looks the same as without it
+    if fLastTeamMask <> 0 then
+    begin
+      gRenderBatch.UseTeamColor(Tex.TexID, fLastTeamMask);
+      gRenderBatch.Color2(0);
     end
     else
       gRenderBatch.UseTexture(Tex.TexID);
