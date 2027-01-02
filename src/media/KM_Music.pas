@@ -2,7 +2,8 @@ unit KM_Music;
 {$I KaM_Remake.inc}
 interface
 
-//We have two choices for music libraries:
+//We have three choices for music libraries:
+//OpenAL: streams through the OpenAL device the sound player uses, see KM_MusicStream. Default on Linux and Android
 //BASS: Free for non-commercial projects. Requires bass.dll. Website: http://www.un4seen.com/
 //ZLibPlay: GNU GPL license. Requires libzplay.dll. Website: http://libzplay.sourceforge.net/
 
@@ -10,13 +11,14 @@ interface
 //            - ZLibPlay supports more formats, (FLAC, AC-3, AAC, PCM) but we don't care
 //            - ZLibPlay is GPL but BASS is not, and BASS can only be used for free in non-commercial products
 
-// TODO: no music on Unix yet, src/ext/bass.pas is Windows-only. Replace in phase 4 (audio)
-{$IFDEF UNIX} {$DEFINE NO_MUSIC} {$ENDIF}
-
-{$IFNDEF NO_MUSIC}
-  {$DEFINE USEBASS}
-  {$IFDEF MSWindows}
-    {.$DEFINE USELIBZPLAY}
+{$IFDEF NO_MUSIC}
+  {$UNDEF USE_OPENAL_MUSIC}
+{$ELSE}
+  {$IFNDEF USE_OPENAL_MUSIC} // src/ext/bass.pas is Windows-only
+    {$DEFINE USEBASS}
+    {$IFDEF MSWindows}
+      {.$DEFINE USELIBZPLAY}
+    {$ENDIF}
   {$ENDIF}
 {$ENDIF}
 
@@ -24,6 +26,7 @@ uses
   Types
   {$IFDEF USEBASS}     , Bass {$ENDIF}
   {$IFDEF USELIBZPLAY} , libZPlay {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} , KM_MusicStream {$ENDIF}
   ;
 
 type
@@ -47,6 +50,8 @@ type
     fVolume: Single;
     {$IFDEF USEBASS} fBassStream, fBassOtherStream: Cardinal; {$ENDIF}
     {$IFDEF USELIBZPLAY} ZPlayer, ZPlayerOther: ZPlay; {$ENDIF} //I dislike that it's not TZPlay... Guess they don't know Delphi conventions.
+    {$IFDEF USE_OPENAL_MUSIC} fMusicStream, fOtherStream: TKMMusicStream; {$ENDIF}
+    fFailedInRow: Integer; //Tracks that failed to open since the last successful one (OpenAL only)
     fFadeState: TKMFadeState;
     fFadeStarted: Cardinal;
     fFadeTime: Integer;
@@ -56,6 +61,7 @@ type
     procedure PlayFile(const FileName: UnicodeString);
     procedure PlayOtherFile(const FileName: UnicodeString);
     procedure ScanTracks(const aPath: UnicodeString);
+    {$IFDEF USE_OPENAL_MUSIC} procedure SortTracks; {$ENDIF}
     procedure ShuffleSongs; //should not be seen outside of this class
     procedure UnshuffleSongs;
 
@@ -104,6 +110,7 @@ var
 implementation
 uses
   SysUtils, KromUtils, Math,
+  {$IFDEF USE_OPENAL_MUSIC} OpenAL, {$ENDIF}
   KM_Defaults,
   KM_Log, KM_CommonUtils;
 
@@ -143,6 +150,20 @@ begin
   end;
   {$ENDIF}
 
+  {$IFDEF USE_OPENAL_MUSIC}
+  // OpenAL is initialised by the sound player, which is created before us
+  if Assigned(alcGetCurrentContext) and (alcGetCurrentContext() <> nil) then
+  begin
+    fMusicStream := TKMMusicStream.Create;
+    fOtherStream := TKMMusicStream.Create;
+  end
+  else
+  begin
+    gLog.AddTime('Failed to initialize music, there is no OpenAL context');
+    fIsInitialized := False;
+  end;
+  {$ENDIF}
+
   SetVolume(aVolume);
 
   // Initialise TrackOrder
@@ -168,6 +189,11 @@ begin
   BASS_Free; //Frees this usage of BASS, allowing it to be recreated successfully
   {$ENDIF}
 
+  {$IFDEF USE_OPENAL_MUSIC}
+  FreeAndNil(fMusicStream);
+  FreeAndNil(fOtherStream);
+  {$ENDIF}
+
   inherited;
 end;
 
@@ -184,6 +210,7 @@ begin
   //Cancel previous sound
   {$IFDEF USELIBZPLAY} ZPlayer.StopPlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelStop(fBassStream); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} fMusicStream.Stop; {$ENDIF}
 
   if not FileExists(FileName) then Exit; //Make it silent
 
@@ -202,6 +229,14 @@ begin
   errorCode := BASS_ErrorGetCode;
   if errorCode <> BASS_OK then Exit; //Error
   {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  if not fMusicStream.Play(FileName, fVolume) then
+  begin
+    Inc(fFailedInRow);
+    Exit; //File failed to load
+  end;
+  fFailedInRow := 0;
+  {$ENDIF}
 
   SetVolume(fVolume); //Need to reset music volume after starting playback
 end;
@@ -218,6 +253,7 @@ begin
   //Cancel previous sound
   {$IFDEF USELIBZPLAY} ZPlayerOther.StopPlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelStop(fBassOtherStream); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} fOtherStream.Stop; {$ENDIF}
 
   if not FileExists(FileName) then Exit; //Make it silent
 
@@ -235,6 +271,9 @@ begin
 
   errorCode := BASS_ErrorGetCode;
   if errorCode <> BASS_OK then Exit; //Error
+  {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  if not fOtherStream.Play(FileName, fOtherVolume) then Exit; //File failed to load
   {$ENDIF}
 
   //Now set the volume to the desired level
@@ -271,6 +310,10 @@ begin
   {$IFDEF USEBASS}
   BASS_ChannelSetAttribute(fBassStream, BASS_ATTRIB_VOL, aValue); //0=silent, 1=max
   {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  if fMusicStream <> nil then
+    fMusicStream.SetGain(aValue); //0=silent, 1=max
+  {$ENDIF}
 end;
 
 
@@ -288,6 +331,10 @@ begin
   {$ENDIF}
   {$IFDEF USEBASS}
   BASS_ChannelGetAttribute(fBassStream, BASS_ATTRIB_VOL, Result);
+  {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  if fMusicStream <> nil then
+    Result := fMusicStream.GetGain;
   {$ENDIF}
 end;
 
@@ -339,10 +386,34 @@ begin
 
   //Cut to length
   SetLength(fTracks, fCount);
+  {$IFDEF USE_OPENAL_MUSIC}
+  SortTracks; //The first track is the menu track, but unlike NTFS, Unix does not list files in order
+  {$ENDIF}
   SetLength(fTrackOrder, fCount);
 
   fIndex := -1;
 end;
+
+
+{$IFDEF USE_OPENAL_MUSIC}
+procedure TKMMusicLib.SortTracks;
+var
+  I, K: Integer;
+  track: UnicodeString;
+begin
+  for I := 1 to High(fTracks) do
+  begin
+    track := fTracks[I];
+    K := I - 1;
+    while (K >= 0) and (CompareText(fTracks[K], track) > 0) do
+    begin
+      fTracks[K + 1] := fTracks[K];
+      Dec(K);
+    end;
+    fTracks[K + 1] := track;
+  end;
+end;
+{$ENDIF}
 
 
 procedure TKMMusicLib.PlayMenuTrack;
@@ -368,9 +439,11 @@ begin
   if fCount = 0 then Exit; //no music files found
   if fFadeState <> fsNone then Exit;
 
-  //Set next index, looped or random
-  fIndex := (fIndex + 1) mod fCount;
-  PlayFile(fTracks[fTrackOrder[fIndex]]);
+  //Set next index, looped or random. Skip over tracks which fail to open
+  repeat
+    fIndex := (fIndex + 1) mod fCount;
+    PlayFile(fTracks[fTrackOrder[fIndex]]);
+  until (fFailedInRow = 0) or (fFailedInRow >= fCount);
 end;
 
 
@@ -380,8 +453,10 @@ begin
   if fCount = 0 then Exit; //no music files found
   if fFadeState <> fsNone then Exit;
 
-  fIndex := (fIndex + fCount - 1) mod fCount;
-  PlayFile(fTracks[fTrackOrder[fIndex]]);
+  repeat
+    fIndex := (fIndex + fCount - 1) mod fCount;
+    PlayFile(fTracks[fTrackOrder[fIndex]]);
+  until (fFailedInRow = 0) or (fFailedInRow >= fCount);
 end;
 
 
@@ -399,6 +474,10 @@ begin
             {$ENDIF}
             {$IFDEF USEBASS}
             and (BASS_ChannelIsActive(fBassStream) = BASS_ACTIVE_STOPPED)
+            {$ENDIF}
+            {$IFDEF USE_OPENAL_MUSIC}
+            and fMusicStream.IsStopped
+            and ((fCount = 0) or (fFailedInRow < fCount)) //Don't retry forever if no track can be opened
             {$ENDIF}
             ;
 end;
@@ -419,6 +498,9 @@ begin
             {$IFDEF USEBASS}
             and (BASS_ChannelIsActive(fBassOtherStream) = BASS_ACTIVE_STOPPED)
             {$ENDIF}
+            {$IFDEF USE_OPENAL_MUSIC}
+            and fOtherStream.IsStopped
+            {$ENDIF}
             ;
 end;
 
@@ -428,6 +510,10 @@ begin
   if (Self = nil) or not fIsInitialized then Exit;
   {$IFDEF USELIBZPLAY} ZPlayer.StopPlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelStop(fBassStream); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  fMusicStream.Stop;
+  fOtherStream.Stop;
+  {$ENDIF}
   fIndex := -1;
 end;
 
@@ -545,6 +631,9 @@ begin
   {$IFDEF USEBASS}
   BASS_ChannelSlideAttribute(fBassStream, BASS_ATTRIB_VOL, 0, aFadeTime);
   {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  fMusicStream.SlideGain(0, aFadeTime);
+  {$ENDIF}
 end;
 
 
@@ -586,6 +675,11 @@ begin
   if aHandleCrackling then Sleep(25);
   BASS_ChannelSlideAttribute(fBassStream, BASS_ATTRIB_VOL, fVolume, aFadeTime);
   {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC}
+  fMusicStream.Resume; //Music may have been paused due to fade out
+  if aHandleCrackling then Sleep(25);
+  fMusicStream.SlideGain(fVolume, aFadeTime);
+  {$ENDIF}
 end;
 
 
@@ -602,6 +696,7 @@ begin
                     fFadeState := fsFaded;
                     {$IFDEF USELIBZPLAY} ZPlayer.PausePlayback; {$ENDIF}
                     {$IFDEF USEBASS} BASS_ChannelPause(fBassStream); {$ENDIF}
+                    {$IFDEF USE_OPENAL_MUSIC} fMusicStream.Pause; {$ENDIF}
                   end
                   else
                   //Start playback of other file half way through the fade
@@ -629,6 +724,7 @@ begin
 
   {$IFDEF USELIBZPLAY} ZPlayerOther.PausePlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelPause(fBassStream); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} fMusicStream.Pause; {$ENDIF}
 end;
 
 
@@ -638,6 +734,7 @@ begin
 
   {$IFDEF USELIBZPLAY} ZPlayer.ResumePlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelPlay(fBassStream, False); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} fMusicStream.Resume; {$ENDIF}
 end;
 
 
@@ -665,6 +762,7 @@ begin
   if not fIsInitialized then Exit;
   {$IFDEF USELIBZPLAY} ZPlayerOther.StopPlayback; {$ENDIF}
   {$IFDEF USEBASS} BASS_ChannelStop(fBassOtherStream); {$ENDIF}
+  {$IFDEF USE_OPENAL_MUSIC} fOtherStream.Stop; {$ENDIF}
   fToPlayAfterFade := '';
   if fFadeState = fsFadeOut then
     fFadedToPlayOther := True; //Make sure the music starts again if we are currently fading out

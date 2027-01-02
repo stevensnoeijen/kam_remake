@@ -282,8 +282,8 @@ begin
   FreeThenNil(fServerSettings);
   FreeThenNil(fMainMenuInterface);
   FreeThenNil(gRes);
+  FreeThenNil(gMusic); //Before gSoundPlayer, which destroys the OpenAL context music may be using
   FreeThenNil(gSoundPlayer);
-  FreeThenNil(gMusic);
   FreeAndNil(fNetworking);
   {$IFDEF DBG_RNG_SPY} FreeAndNil(gRandomCheckLogger); {$ENDIF}
   FreeAndNil(gCursor);
