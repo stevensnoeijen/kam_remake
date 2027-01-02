@@ -2,6 +2,8 @@
   convention of FPC 3.2.2 (System V, see compiler/x86_64/cpupara.pas). It replaces x64.inc, see README.md }
 {$ASMMODE INTEL}
 
+{$I stackvalues.inc}
+
 type
   // Registers of a call, in both directions. The assembler code uses the offsets
   TPSCallRegisters = packed record
@@ -183,6 +185,7 @@ var
   intsUsed, floatsUsed: Integer;
   stack: array of IPointer;
   openArrays: TPSList;
+  values: TPSStackValues;
 
   function ResolvePointer(aVar: PPSVariantIFC): PPSVariantIFC;
   begin
@@ -245,6 +248,7 @@ var
     openArray: POpenArray;
     method: TMethod;
     regs: TPSValueRegisters;
+    I: Integer;
   begin
     Result := False;
     if aVar = nil then
@@ -252,10 +256,16 @@ var
 
     if (aVar.aType.BaseType = btArray) and (Copy(aVar.aType.ExportName, 1, 10) = '!OPENARRAY') then
     begin
+      aVar.Dta := values.GetAddress(aVar.Dta);
       openArray := CreateOpenArray(aVar.VarParam, Self, aVar);
       if openArray = nil then
         Exit;
       openArrays.Add(openArray);
+      if openArray.FreeIt then // "array of const"
+        for I := 0 to openArray.ItemCount - 1 do
+          with PVarRec(IPointer(openArray.Data) + IPointer(I * SizeOf(TVarRec)))^ do
+            if VType = vtVariant then
+              VVariant := values.GetAddress(VVariant);
       AddPointer(openArray.Data);
       AddPointer(Pointer(IPointer(openArray.ItemCount - 1)));
     end else
@@ -263,7 +273,7 @@ var
     begin
       if aVar.aType.BaseType in [btProcPtr, btPointer] then
         Exit;
-      AddPointer(aVar.Dta);
+      AddPointer(values.GetAddress(aVar.Dta));
     end else
     if aVar.aType.BaseType = btProcPtr then
     begin
@@ -276,12 +286,12 @@ var
       case ClassifyParam(aVar.aType, regs) of
         vkRegisters: AddInRegisters(aVar.Dta, aVar.aType.RealSize, regs);
         vkStack:     AddToStack(aVar.Dta^, aVar.aType.RealSize);
-        vkAddress:   AddPointer(aVar.Dta);
+        vkAddress:   AddPointer(values.GetAddress(aVar.Dta));
       end;
     Result := True;
   end;
 
-  procedure StoreResult(aKind: TPSValueKind; const aRegs: TPSValueRegisters);
+  procedure StoreResult(aData: Pointer; aKind: TPSValueKind; const aRegs: TPSValueRegisters);
   var
     I, ints, floats: Integer;
     parts: array [0..1] of IPointer;
@@ -301,13 +311,13 @@ var
               parts[I] := registers.Ints[ints];
               Inc(ints);
             end;
-          Move(parts, res.Dta^, res.aType.RealSize);
+          Move(parts, aData^, res.aType.RealSize);
         end;
       vkX87:
         if res.aType.BaseType = btCurrency then
-          Int64(res.Dta^) := Round(registers.X87Result) // The x87 has the value times 10000, as an integer
+          Int64(aData^) := Round(registers.X87Result) // The x87 has the value times 10000, as an integer
         else
-          tbtextended(res.Dta^) := registers.X87Result;
+          tbtextended(aData^) := registers.X87Result;
     end;
   end;
 
@@ -315,6 +325,7 @@ var
   I: Integer;
   resKind: TPSValueKind;
   resRegs: TPSValueRegisters;
+  resPlace: TPSValuePlace;
   isConstructor: Boolean;
 begin
   Result := False;
@@ -341,6 +352,7 @@ begin
   end;
 
   openArrays := TPSList.Create;
+  values := TPSStackValues.Create(FStack);
   try
     if isConstructor then
     begin
@@ -353,8 +365,12 @@ begin
     if _Self <> nil then
       AddPointer(_Self);
 
-    if (res <> nil) and (resKind = vkAddress) then
-      AddPointer(res.Dta);
+    if res <> nil then
+    begin
+      resPlace := values.GetPlace(res.Dta);
+      if resKind = vkAddress then
+        AddPointer(values.GetAddress(res.Dta));
+    end;
 
     for I := 0 to Params.Count - 1 do
       if not AddParam(ResolvePointer(Params[I])) then
@@ -363,15 +379,18 @@ begin
     if Odd(Length(stack)) then
       SetLength(stack, Length(stack) + 1);
 
+    values.BeforeCall;
     SysVCall(Address, registers, Pointer(stack), Length(stack));
 
-    if res <> nil then
-      StoreResult(resKind, resRegs);
+    // The stack can be somewhere else now
+    if (res <> nil) and (values.GetData(resPlace) <> nil) then
+      StoreResult(values.GetData(resPlace), resKind, resRegs);
 
     Result := True;
   finally
     for I := openArrays.Count - 1 downto 0 do
       DestroyOpenArray(Self, openArrays[I]);
     openArrays.Free;
+    values.Free;
   end;
 end;

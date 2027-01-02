@@ -23,6 +23,7 @@ type
   TTestRecStr = packed record Text: AnsiString; Num: Integer; end;
   TTestRecFloat = packed record X, Y: Single; end;
   TTestRecMixed = packed record A: Integer; S: Single; D: Double; end;
+  TTestArray3 = array [0..2] of Integer;
 
   TTestSet6 = set of 0..5;
   TTestSet14 = set of 0..13;
@@ -81,6 +82,14 @@ type
     {$ENDIF}
     function Rec23Change(aHand: Integer; var aRec: TTestRec23): Integer;
     procedure CallNested(aValue: Integer);
+    procedure CallNestedSafe(aValue: Integer);
+    function Split(aGroup: Integer): Integer;
+    function SplitText(aGroup: Integer; var aText: AnsiString): AnsiString;
+    function SplitRec(aGroup: Integer; var aCount: Integer; aRec: TTestRec23; var aRecS: TTestRecStr; aSet: TTestByteSet): TTestRec23;
+    function SplitSame(var aText, aSame: AnsiString; aGroup: Integer): AnsiString;
+    function SplitOpenArray(aGroup: Integer; aArray: array of Integer): Integer;
+    function SplitFormat(aGroup: Integer; aParams: array of const): AnsiString;
+    procedure SplitFail(aGroup: Integer; var aText: AnsiString);
   end;
 
   TTestKMPascalScript = class(TTestCase)
@@ -92,6 +101,7 @@ type
     function Handler(const aName: AnsiString): TMethod;
     procedure RunScript(const aBody: AnsiString; const aVars: AnsiString = '');
     procedure CheckLog(const aExpected: AnsiString);
+    procedure RunWithGrowingStack(const aBody, aVars: AnsiString);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -115,6 +125,11 @@ type
     procedure TestEventResults;
     procedure TestEventException;
     procedure TestEventNested;
+    procedure TestEventNestedError;
+    procedure TestEventNestedInFinally;
+    {$IFDEF CPUAARCH64}
+    procedure TestEventUnsupported;
+    {$ENDIF}
     // From the script into the game
     procedure TestCallNumbers;
     procedure TestCallExtended;
@@ -125,6 +140,11 @@ type
     procedure TestCallSetResults;
     procedure TestCallRecords;
     procedure TestCallRecordResults;
+    // Script stack grows during a call into the game
+    procedure TestStackGrowsResult;
+    procedure TestStackGrowsVarParams;
+    procedure TestStackGrowsOpenArrays;
+    procedure TestStackGrowsException;
   end;
 
 
@@ -135,7 +155,7 @@ uses
 const
   API_CLASS = 'TTESTSCRIPTAPI';
 
-  API_METHODS: array [0..{$IFDEF CPUAARCH64}34{$ELSE}36{$ENDIF}] of AnsiString = (
+  API_METHODS: array [0..{$IFDEF CPUAARCH64}43{$ELSE}45{$ENDIF}] of AnsiString = (
     'procedure Log(aText: AnsiString)',
     'function SumMany(A, B, C, D, E, F, G, H, I: Integer): Integer',
     'function SumSingles(A, B, C, D, E, F, G, H, I, J: Single): Single',
@@ -176,7 +196,16 @@ const
     {$IFNDEF CPUAARCH64}
     'function RecordsFloatLog(aRecF: TRecFloat; aRecM: TRecMixed; aLast: Single): TRecMixed',
     {$ENDIF}
-    'function Rec23Change(aHand: Integer; var aRec: TRec23): Integer'
+    'function Rec23Change(aHand: Integer; var aRec: TRec23): Integer',
+    'procedure CallNested(aValue: Integer)',
+    'procedure CallNestedSafe(aValue: Integer)',
+    'function Split(aGroup: Integer): Integer',
+    'function SplitText(aGroup: Integer; var aText: AnsiString): AnsiString',
+    'function SplitRec(aGroup: Integer; var aCount: Integer; aRec: TRec23; var aRecS: TRecStr; aSet: TByteSet): TRec23',
+    'function SplitSame(var aText, aSame: AnsiString; aGroup: Integer): AnsiString',
+    'function SplitOpenArray(aGroup: Integer; aArray: array of Integer): Integer',
+    'function SplitFormat(aGroup: Integer; aParams: array of const): AnsiString',
+    'procedure SplitFail(aGroup: Integer; var aText: AnsiString)'
   );
 
 
@@ -498,6 +527,87 @@ begin
 end;
 
 
+// Like TKMScriptEvents.CallEventProc, which handles the errors of the script
+procedure TTestScriptApi.CallNestedSafe(aValue: Integer);
+begin
+  try
+    CallNested(aValue);
+  except
+    on E: Exception do
+      Log('error');
+  end;
+end;
+
+
+// Like TKMScriptActions.GroupOrderSplit, which triggers OnGroupBeforeOrderSplit before it has a result
+function TTestScriptApi.Split(aGroup: Integer): Integer;
+begin
+  CallNested(aGroup);
+  Result := aGroup * 2;
+end;
+
+
+function TTestScriptApi.SplitText(aGroup: Integer; var aText: AnsiString): AnsiString;
+begin
+  aText := aText + 'a';
+  CallNested(aGroup);
+  aText := aText + 'b';
+  Result := aText + AnsiString(IntToStr(aGroup));
+end;
+
+
+function TTestScriptApi.SplitRec(aGroup: Integer; var aCount: Integer; aRec: TTestRec23; var aRecS: TTestRecStr; aSet: TTestByteSet): TTestRec23;
+var
+  I: Integer;
+begin
+  Inc(aCount);
+  CallNested(aGroup);
+  Inc(aCount);
+  aRecS.Text := aRecS.Text + 'c';
+  Inc(aRecS.Num);
+  Result := aRec;
+  Result.E := 0;
+  for I := 0 to 255 do
+    if I in aSet then Inc(Result.E, I);
+end;
+
+
+// Called with the same variable for everything
+function TTestScriptApi.SplitSame(var aText, aSame: AnsiString; aGroup: Integer): AnsiString;
+var
+  s: AnsiString;
+begin
+  aText := aText + 'a';
+  CallNested(aGroup);
+  aSame := aSame + 'b';
+  s := aText;
+  Result := s + 'c';
+end;
+
+
+function TTestScriptApi.SplitOpenArray(aGroup: Integer; aArray: array of Integer): Integer;
+begin
+  CallNested(aGroup);
+  Result := SumOpenArray(aArray, 2);
+end;
+
+
+function TTestScriptApi.SplitFormat(aGroup: Integer; aParams: array of const): AnsiString;
+begin
+  CallNested(aGroup);
+  Result := Format('%s %d %s', aParams);
+end;
+
+
+procedure TTestScriptApi.SplitFail(aGroup: Integer; var aText: AnsiString);
+begin
+  aText := aText + 'a';
+  CallNested(aGroup);
+  aText := aText + 'b';
+  raise Exception.Create('fail');
+end;
+
+
 function ScriptOnUses(Sender: TPSPascalCompiler; const aName: tbtString): Boolean;
 
   procedure AddSet(aCount: Integer);
@@ -541,13 +651,13 @@ begin
   Sender.AddTypeS('TRecUnaligned', 'record A: Byte; B: Integer; end;');
   Sender.AddTypeS('TRecStr', 'record Text: AnsiString; Num: Integer; end;');
   Sender.AddTypeS('TRecFloat', 'record X, Y: Single; end;');
+  Sender.AddTypeS('TArray3', 'array [0..2] of Integer');
   Sender.AddTypeS('TRecMixed', 'record A: Integer; S: Single; D: Double; end;');
 
   c := Sender.AddClassN(nil, API_CLASS);
   for I := Low(API_METHODS) to High(API_METHODS) do
     if not c.RegisterMethod(API_METHODS[I]) then
       raise Exception.Create('Can not register ' + string(API_METHODS[I]));
-  c.RegisterMethod('procedure CallNested(aValue: Integer)');
 
   v := Sender.AddVariable('Api', Sender.FindType(API_CLASS));
   v.Use;
@@ -647,6 +757,14 @@ begin
       {$ENDIF}
       RegisterMethod(@TTestScriptApi.Rec23Change, 'Rec23Change');
       RegisterMethod(@TTestScriptApi.CallNested, 'CallNested');
+      RegisterMethod(@TTestScriptApi.CallNestedSafe, 'CallNestedSafe');
+      RegisterMethod(@TTestScriptApi.Split, 'Split');
+      RegisterMethod(@TTestScriptApi.SplitText, 'SplitText');
+      RegisterMethod(@TTestScriptApi.SplitRec, 'SplitRec');
+      RegisterMethod(@TTestScriptApi.SplitSame, 'SplitSame');
+      RegisterMethod(@TTestScriptApi.SplitOpenArray, 'SplitOpenArray');
+      RegisterMethod(@TTestScriptApi.SplitFormat, 'SplitFormat');
+      RegisterMethod(@TTestScriptApi.SplitFail, 'SplitFail');
     end;
     RegisterClassLibraryRuntime(fExec, classImp);
 
@@ -1088,6 +1206,135 @@ begin
 end;
 
 
+// An error in the nested event is handled by the game, the script which called the game continues
+procedure TTestKMPascalScript.TestEventNestedError;
+type
+  TProc = procedure(A: Integer; B: AnsiString) of object;
+begin
+  Load('var G: Integer;' +
+       'procedure Divide(aBy: Integer); var s: AnsiString; begin s := ''s''; Api.Log(s + IntToStr(10 div aBy)); end;' +
+       'procedure OnHouseDestroyed(aValue: Integer); begin Divide(aValue); end;' +
+       'function Add(A, B: Integer): Integer; begin Result := A + B; end;' +
+       'procedure Outer(A: Integer; B: AnsiString); var i, x: Integer; s: AnsiString; begin ' +
+       '  x := 5; s := B + ''local'';' +
+       '  for i := 1 to 3 do begin Api.CallNestedSafe(0); x := Add(x, A); end;' +
+       '  Api.CallNestedSafe(5);' +
+       '  try Api.CallNestedSafe(0); Api.CallNested(0); Api.Log(''wrong''); except Api.Log(''caught''); end;' +
+       '  G := x; Api.Log(B + s + IntToStr(x) + IntToStr(i)); end;' +
+       'begin end.');
+  fApi.fNested := Handler('OnHouseDestroyed');
+  fHandler := Handler('Outer');
+  TProc(fHandler)(2, 'outer');
+  CheckLog('error;error;error;s2;error;caught;outerouterlocal114;');
+  fHandler := Handler('Outer');
+  TProc(fHandler)(3, 'outer');
+  CheckLog('error;error;error;s2;error;caught;outerouterlocal144;');
+end;
+
+
+// The nested event must not forget about the error of the script which called the game
+procedure TTestKMPascalScript.TestEventNestedInFinally;
+type
+  TProc = procedure(A: Integer) of object;
+var
+  I: Integer;
+  raised: Boolean;
+begin
+  Load('procedure OnHouseDestroyed(aValue: Integer); begin Api.Log(IntToStr(10 div aValue)); end;' +
+       'procedure Caught(A: Integer); begin ' +
+       '  try try Api.Log(IntToStr(10 div (A - A))); finally Api.CallNestedSafe(A); end; Api.Log(''wrong''); except Api.Log(''caught''); end;' +
+       '  Api.Log(''end''); end;' +
+       'procedure NotCaught(A: Integer); begin try Api.Log(IntToStr(10 div (A - A))); finally Api.CallNestedSafe(A); end; Api.Log(''wrong''); end;' +
+       'begin end.');
+  fApi.fNested := Handler('OnHouseDestroyed');
+  fHandler := Handler('Caught');
+  TProc(fHandler)(5);
+  CheckLog('2;caught;end;');
+  fHandler := Handler('Caught');
+  TProc(fHandler)(0);
+  CheckLog('error;caught;end;');
+  for I := 0 to 1 do
+  begin
+    raised := False;
+    try
+      fHandler := Handler('NotCaught');
+      TProc(fHandler)(I * 5);
+    except
+      on E: Exception do
+        raised := True;
+    end;
+    Check(raised, 'No exception');
+  end;
+  CheckLog('error;2;');
+end;
+
+
+{$IFDEF CPUAARCH64}
+// Types which HandleScriptMethod can not read must raise an exception, and later events must still work
+procedure TTestKMPascalScript.TestEventUnsupported;
+type
+  TProcRec = procedure(A: Integer; B: TTestRecFloat) of object;
+  TProcSet = procedure(A: Integer; B: TTestSet96) of object;
+  TProcArr = procedure(A: Integer; B: TTestArray3) of object;
+  TProcVar = procedure(var A: TTestRecFloat; var B: TTestSet96; var C: TTestArray3) of object;
+  TFuncRec = function(A: Integer): TTestRecFloat of object;
+  TFuncMixed = function(A: TTestRecMixed): TTestRecMixed of object;
+  TFuncSet = function(A: Integer): TTestSet96 of object;
+  TFuncArr = function(A: Integer): TTestArray3 of object;
+var
+  I: Integer;
+  raised: Boolean;
+  rF: TTestRecFloat;
+  rM: TTestRecMixed;
+  s: TTestSet96;
+  a: TTestArray3;
+begin
+  Load('procedure WithRec(A: Integer; B: TRecFloat); begin Api.Log(''wrong''); end;' +
+       'procedure WithSet(A: Integer; B: TSet96); begin Api.Log(''wrong''); end;' +
+       'procedure WithArray(A: Integer; B: TArray3); begin Api.Log(''wrong''); end;' +
+       'function GetRec(A: Integer): TRecFloat; begin Api.Log(''wrong''); end;' +
+       'procedure WithVars(var A: TRecFloat; var B: TSet96; var C: TArray3); begin A.X := A.X * 2; B := B + [e96_95]; C[2] := C[2] + 1; end;' +
+       'function GetSet(A: Integer): TSet96; begin Api.Log(''wrong''); end;' +
+       'function GetArray(A: Integer): TArray3; begin Result[0] := A; Result[1] := A + 1; Result[2] := A + 2; end;' +
+       'function Mixed(A: TRecMixed): TRecMixed; begin Result := A; Result.A := Result.A + 1; end;' +
+       'begin end.');
+  rF.X := 1.5; rF.Y := 2.5;
+  s := [1];
+  a[0] := 1; a[1] := 2; a[2] := 3;
+  for I := 0 to 4 do
+  begin
+    raised := False;
+    try
+      case I of
+        0: begin fHandler := Handler('WithRec'); TProcRec(fHandler)(1, rF); end;
+        1: begin fHandler := Handler('WithSet'); TProcSet(fHandler)(1, s); end;
+        2: begin fHandler := Handler('WithArray'); TProcArr(fHandler)(1, a); end;
+        3: begin fHandler := Handler('GetRec'); TFuncRec(fHandler)(1); end;
+        4: begin fHandler := Handler('GetSet'); TFuncSet(fHandler)(1); end;
+      end;
+    except
+      on E: Exception do
+        raised := True;
+    end;
+    Check(raised, 'No exception ' + IntToStr(I));
+  end;
+  CheckLog('');
+
+  // By reference is fine, and so are arrays as a result and records with different floating point fields
+  fHandler := Handler('WithVars');
+  TProcVar(fHandler)(rF, s, a);
+  Check((rF.X = 3) and (rF.Y = 2.5) and (s = [1, 95]) and (a[2] = 4));
+  fHandler := Handler('GetArray');
+  a := TFuncArr(fHandler)(5);
+  Check((a[0] = 5) and (a[1] = 6) and (a[2] = 7), 'Array result');
+  rM.A := 3; rM.S := 4.75; rM.D := -5.25;
+  fHandler := Handler('Mixed');
+  rM := TFuncMixed(fHandler)(rM);
+  Check((rM.A = 4) and (rM.S = 4.75) and (rM.D = -5.25));
+end;
+{$ENDIF}
+
+
 procedure TTestKMPascalScript.TestCallNumbers;
 begin
   RunScript('Api.Log(IntToStr(Api.SumMany(1, 2, 3, 4, 5, 6, 7, 8, 9)));' +
@@ -1210,6 +1457,82 @@ begin
       'Api.Log(rS.Text + '' '' + IntToStr(rS.Num));',
       'var p: TPoint; r12: TRec12; r16: TRec16; r23: TRec23; rS: TRecStr;');
   CheckLog('1 -2;11 12 13;21 22 23 24;3 4 7;text5 5;');
+end;
+
+
+// Pascal Script moves the variables to a bigger block of memory when the stack grows. Both ways to do that in a nested event:
+// a big local variable and recursion. The stack does not shrink, so it needs a new one every time
+procedure TTestKMPascalScript.RunWithGrowingStack(const aBody, aVars: AnsiString);
+const
+  NESTED: array [0..1] of AnsiString = (
+    'procedure OnSplit(aGroup: Integer); var A: array [0..2999] of Integer; begin A[2999] := aGroup; Api.Log(''nested'' + IntToStr(A[2999])); end;',
+    'procedure Deeper(aDepth: Integer); var A, B, C, D: Integer; begin if aDepth > 0 then Deeper(aDepth - 1); end;' +
+    'procedure OnSplit(aGroup: Integer); begin Deeper(200); Api.Log(''nested'' + IntToStr(aGroup)); end;');
+type
+  TProc = procedure of object;
+var
+  I: Integer;
+begin
+  for I := Low(NESTED) to High(NESTED) do
+  begin
+    FreeAndNil(fExec);
+    fExec := TPSExec.Create;
+    Load(NESTED[I] + 'procedure Test; ' + aVars + ' begin ' + aBody + ' end; begin end.');
+    fApi.fNested := Handler('OnSplit');
+    fHandler := Handler('Test');
+    TProc(fHandler);
+  end;
+end;
+
+
+procedure TTestKMPascalScript.TestStackGrowsResult;
+begin
+  RunWithGrowingStack('r := Api.Split(21); Api.Log(IntToStr(r));', 'var r: Integer;');
+  CheckLog('nested21;42;nested21;42;');
+  RunWithGrowingStack('a[1] := 5; a[1] := Api.Split(a[1]); Api.Log(IntToStr(a[0]) + '' '' + IntToStr(a[1]) + '' '' + IntToStr(a[2]));',
+                      'var a: array [0..2] of Integer;');
+  CheckLog('nested5;0 10 0;nested5;0 10 0;');
+end;
+
+
+procedure TTestKMPascalScript.TestStackGrowsVarParams;
+begin
+  RunWithGrowingStack('s := ''text'' + IntToStr(1); r := ''old'' + IntToStr(2); r := Api.SplitText(7, s); Api.Log(s + '' '' + r);',
+                      'var s, r: AnsiString;');
+  CheckLog('nested7;text1ab text1ab7;nested7;text1ab text1ab7;');
+
+  RunWithGrowingStack('n := 3; r.A := 4; r.H := 5; s[1].Text := ''text'' + IntToStr(1); s[1].Num := 6;' +
+      's[0].Text := ''first''; r := Api.SplitRec(8, n, r, s[1], [1, 9, 255]);' +
+      'Api.Log(IntToStr(n) + '' '' + IntToStr(r.A) + '' '' + IntToStr(r.E) + '' '' + IntToStr(r.H) + '' '' + s[0].Text + '' '' + s[1].Text + '' '' + IntToStr(s[1].Num));',
+      'var n: Integer; r: TRec23; s: array [0..1] of TRecStr;');
+  CheckLog('nested8;5 4 265 5 first text1c 7;nested8;5 4 265 5 first text1c 7;');
+
+  RunWithGrowingStack('s := ''text'' + IntToStr(1); s := Api.SplitSame(s, s, 9); Api.Log(s);', 'var s: AnsiString;');
+  CheckLog('nested9;text1abc;nested9;text1abc;');
+end;
+
+
+procedure TTestKMPascalScript.TestStackGrowsOpenArrays;
+begin
+  RunWithGrowingStack('a[0] := 1; a[1] := 2; a[2] := 3; SetArrayLength(d, 2); d[0] := 10; d[1] := 20;' +
+      'Api.Log(IntToStr(Api.SplitOpenArray(1, a)));' +
+      'Api.Log(IntToStr(Api.SplitOpenArray(2, d)));' +
+      'Api.Log(IntToStr(Api.SplitOpenArray(3, [4, 5])));',
+      'var a: array [0..2] of Integer; d: TIntegerArray;');
+  CheckLog('nested1;12;nested2;60;nested3;18;nested1;12;nested2;60;nested3;18;');
+  RunWithGrowingStack('v := 5; s := ''text'' + IntToStr(1); Api.Log(Api.SplitFormat(4, [s, 3, v]));', 'var s: AnsiString; v: Variant;');
+  CheckLog('nested4;text1 3 5;nested4;text1 3 5;');
+  // The result is one of the parameters
+  RunWithGrowingStack('v := 5; s := ''text'' + IntToStr(1); s := Api.SplitFormat(4, [s, 3, v]); Api.Log(s);', 'var s: AnsiString; v: Variant;');
+  CheckLog('nested4;text1 3 5;nested4;text1 3 5;');
+end;
+
+
+procedure TTestKMPascalScript.TestStackGrowsException;
+begin
+  RunWithGrowingStack('s := ''text'' + IntToStr(1); try Api.SplitFail(6, s); Api.Log(''wrong''); except Api.Log(''caught''); end; Api.Log(s);',
+                      'var s: AnsiString;');
+  CheckLog('nested6;caught;text1ab;nested6;caught;text1ab;');
 end;
 
 

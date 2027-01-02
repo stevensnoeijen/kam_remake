@@ -23,9 +23,55 @@ type
   end;
 
 
-// How FPC passes a parameter by value. See README.md of pascalscript_arm64 for the types which are not handled
-function ClassifyParam(aType: TPSTypeRec; out aRegisters: TPSValueRegisters): TPSValueKind;
+// FPC has records and arrays of 1 to 4 floating point values of the same type in floating point registers.
+// False when there is something else in it
+function CountFloats(aType: TPSTypeRec; var aFloatType: TPSBaseType; var aCount: Integer): Boolean;
+var
+  I: Integer;
 begin
+  Result := True;
+  case aType.BaseType of
+    btRecord:
+      for I := 0 to TPSTypeRec_Record(aType).FieldTypes.Count - 1 do
+        if not CountFloats(TPSTypeRec_Record(aType).FieldTypes[I], aFloatType, aCount) then
+          Exit(False);
+    btStaticArray:
+      for I := 0 to TPSTypeRec_StaticArray(aType).Size - 1 do
+        if not CountFloats(TPSTypeRec_StaticArray(aType).ArrayType, aFloatType, aCount) then
+          Exit(False);
+    btSingle, btDouble, btExtended:
+      begin
+        if aCount = 0 then
+          aFloatType := aType.BaseType;
+        Inc(aCount);
+        // Extended is the same as Double
+        Result := (aCount <= 4) and ((aType.BaseType = btSingle) = (aFloatType = btSingle));
+      end;
+  else
+    Result := False;
+  end;
+end;
+
+
+// See README.md of pascalscript_arm64
+procedure CheckSupported(aType: TPSTypeRec);
+var
+  floatType: TPSBaseType;
+  count: Integer;
+begin
+  count := 0;
+  floatType := btSingle;
+  if (aType.BaseType in [btRecord, btStaticArray]) and CountFloats(aType, floatType, count) and (count > 0) then
+    raise Exception.Create('Records and arrays with just floating point values are not supported in calls to a script procedure');
+  if (aType.BaseType = btSet) and (aType.RealSize > 8) and (aType.RealSize <= 16) then
+    raise Exception.Create('Sets of 9..16 bytes are not supported in calls to a script procedure');
+end;
+
+
+// How FPC passes a value. Raises an exception for the types which are not handled
+function ClassifyValue(aType: TPSTypeRec; out aRegisters: TPSValueRegisters): TPSValueKind;
+begin
+  CheckSupported(aType);
   Result := vkRegisters;
   aRegisters.Count := 1;
   aRegisters.IsFloat[0] := aType.BaseType in [btSingle, btDouble, btExtended]; // Extended is the same as Double
@@ -42,14 +88,98 @@ begin
 end;
 
 
+// How FPC passes a parameter by value
+function ClassifyParam(aType: TPSTypeRec; out aRegisters: TPSValueRegisters): TPSValueKind;
+begin
+  if (aType.BaseType = btStaticArray) and (aType.RealSize <= 16) then
+    raise Exception.Create('Static arrays of up to 16 bytes are not supported as parameters of a script procedure');
+  Result := ClassifyValue(aType, aRegisters);
+end;
+
+
 // How FPC returns a function result
 function ClassifyResult(aType: TPSTypeRec; out aRegisters: TPSValueRegisters): TPSValueKind;
 begin
-  Result := ClassifyParam(aType, aRegisters);
+  Result := ClassifyValue(aType, aRegisters);
   if IsManagedResult(aType) then
     Result := vkAddress;
 end;
 {$ENDIF}
+
+
+type
+  // State of the script which called the game. TPSExec.RunProc does not restore everything after an error
+  TPSExecState = record
+    Proc: TPSInternalProcRec;
+    Data: PByteArray;
+    DataLength, StackBase, Position: Cardinal;
+    Status: TPSStatus;
+    StackCount, HandlerCount: Integer;
+    // Error which is being handled, for a call in a "finally" block
+    Error: TPSError;
+    ErrorProc, ErrorPos: Cardinal;
+    ErrorParam: tbtString;
+    ErrorObject: TObject;
+  end;
+
+
+function SaveExecState(aExec: TPSExec): TPSExecState;
+begin
+  Result.Proc := aExec.FCurrProc;
+  Result.Data := aExec.FData;
+  Result.DataLength := aExec.FDataLength;
+  Result.StackBase := aExec.FCurrStackBase;
+  Result.Position := aExec.FCurrentPosition;
+  Result.Status := aExec.FStatus;
+  Result.StackCount := aExec.FStack.Count;
+  Result.HandlerCount := aExec.FExceptionStack.Count;
+  Result.Error := aExec.ExEx;
+  Result.ErrorProc := aExec.ExProc;
+  Result.ErrorPos := aExec.ExPos;
+  Result.ErrorParam := aExec.ExParam;
+  Result.ErrorObject := nil;
+  if aExec.FStatus = isRunning then
+  begin
+    Result.ErrorObject := aExec.ExObject;
+    aExec.ExObject := nil; // RunScript would free it
+  end;
+end;
+
+
+procedure RestoreExecState(aExec: TPSExec; const aState: TPSExecState);
+var
+  handler: TPSExceptionHandler;
+begin
+  while aExec.FExceptionStack.Count > aState.HandlerCount do
+  begin
+    handler := aExec.FExceptionStack[aExec.FExceptionStack.Count - 1];
+    aExec.FExceptionStack.DeleteLast;
+    handler.Free;
+  end;
+  while Integer(aExec.FStack.Count) > aState.StackCount do
+    aExec.FStack.Pop;
+
+  aExec.FCurrProc := aState.Proc;
+  aExec.FData := aState.Data;
+  aExec.FDataLength := aState.DataLength;
+  aExec.FCurrStackBase := aState.StackBase;
+  aExec.FCurrentPosition := aState.Position;
+  aExec.FStatus := aState.Status;
+
+  // Without a running script the error is still needed (TPSExec.ExceptionCode)
+  if aState.Status <> isRunning then
+    Exit;
+  // Where the error was is still needed for the message (TKMScriptEvents.HandleScriptProcCallError)
+  if (aExec.ExEx = erNoError) or (aState.Error <> erNoError) then
+  begin
+    aExec.ExProc := aState.ErrorProc;
+    aExec.ExPos := aState.ErrorPos;
+    aExec.ExParam := aState.ErrorParam;
+  end;
+  aExec.ExEx := aState.Error;
+  aExec.ExObject.Free;
+  aExec.ExObject := aState.ErrorObject;
+end;
 
 
 procedure HandleScriptMethod(var aRegisters: TPSCallRegisters);
@@ -158,7 +288,8 @@ var
   resAddress, data: Pointer;
   buffer: array [0..1] of IPointer;
   handler: TPSExceptionHandler;
-  exObject: TObject;
+  state: TPSExecState;
+  error: TObject;
   I: Integer;
 begin
   exec := PScriptMethodInfo(aRegisters.Ints[0]).Se;
@@ -170,6 +301,7 @@ begin
   // Type number of the result, then a modifier with the type number for every parameter
   decl := TPSInternalProcRec(exec.FProcs[procNo]).ExportDecl;
 
+  error := nil;
   params := TPSList.Create;
   try
     resType := nil;
@@ -229,6 +361,7 @@ begin
       params.Add(res);
     end;
 
+    state := SaveExecState(exec);
     // Stops an exception in the script here, the "except" blocks of the script which called the game are not for us
     handler := TPSExceptionHandler.Create;
     handler.FinallyOffset := InvalidVal;
@@ -237,16 +370,22 @@ begin
     handler.EndOfBlock := InvalidVal;
     handler.CurrProc := nil;
     handler.BasePtr := exec.FCurrStackBase;
-    handler.StackSize := exec.FStack.Count;
-    I := exec.FExceptionStack.Add(handler);
-    exec.RunProc(params, procNo);
-    if exec.FExceptionStack[I] = handler then
-    begin
-      exec.FExceptionStack.Remove(handler);
-      handler.Free;
+    handler.StackSize := exec.FStack.Count + params.Count; // RunProc removes the parameters itself
+    exec.FExceptionStack.Add(handler);
+    try
+      exec.RunProc(params, procNo);
+      if exec.ExEx <> erNoError then
+      begin
+        error := exec.ExObject;
+        exec.ExObject := nil;
+        if error = nil then
+          error := EPSException.Create(PSErrorToString(exec.ExEx, exec.ExParam), exec, exec.ExProc, exec.ExPos);
+      end;
+    finally
+      RestoreExecState(exec, state);
     end;
 
-    if (res <> nil) and (exec.ExEx = erNoError) then
+    if (res <> nil) and (error = nil) then
       StoreResult(@PPSVariantData(res).Data, resType, resKind, resRegs, resAddress);
   finally
     for I := 0 to params.Count - 1 do
@@ -254,16 +393,8 @@ begin
     params.Free;
   end;
 
-  if exec.ExEx <> erNoError then
-  begin
-    if exec.ExObject <> nil then
-    begin
-      exObject := exec.ExObject;
-      exec.ExObject := nil;
-      raise exObject;
-    end;
-    raise EPSException.Create(PSErrorToString(exec.ExceptionCode, exec.ExceptionString), exec, exec.ExProc, exec.ExPos);
-  end;
+  if error <> nil then
+    raise error;
 end;
 
 
