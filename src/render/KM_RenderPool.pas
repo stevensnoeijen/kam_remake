@@ -71,6 +71,7 @@ type
     fHouseOutline: TKMPointList;
 
     procedure ApplyTransform;
+    procedure SetLineWidth(aWidth: Single);
     procedure SetDefaultRenderParams;
     procedure RenderBackgroundUI(const aRect: TKMRect);
     // Terrain overlay cursors rendering (incl. sprites highlighting)
@@ -158,7 +159,7 @@ uses
   Classes, SysUtils, Math,
   dglOpenGL,
   KM_Entity,
-  KM_RenderAux, KM_RenderGameAux, KM_RenderMatrix, KM_HandsCollection, KM_Game, KM_GameSettings, KM_Sound,
+  KM_RenderAux, KM_RenderBatch, KM_RenderGameAux, KM_RenderMatrix, KM_HandsCollection, KM_Game, KM_GameSettings, KM_Sound,
   KM_AIFields, KM_TerrainPainter, KM_Cursor,
   KM_Hand, KM_UnitGroup, KM_CommonUtils,
   KM_GameParams, KM_Utils, KM_ResTilesetTypes, KM_DevPerfLog, KM_DevPerfLogTypes,
@@ -172,6 +173,24 @@ uses
 const
   DELETE_COLOR = $1616FF;
   INTERP_LEVEL = 8;
+
+
+// Sprite with the lower-left corner at X;Y. Kind of drawing and colors have to be set already
+// aAlt is used only by TKMRenderBatch.UseTeamColor
+procedure DrawSprite(const aTex, aAlt: TKMTexCoords; aX, aY: Single; aPxWidth, aPxHeight: Word);
+var
+  right, top: Single;
+begin
+  right := aX + aPxWidth / CELL_SIZE_PX;
+  top := aY - aPxHeight / CELL_SIZE_PX;
+
+  gRenderBatch.BeginPrimitive(prQuads);
+    gRenderBatch.TexCoord(aTex.u1, aTex.v2); gRenderBatch.TexCoord2(aAlt.u1, aAlt.v2); gRenderBatch.Vertex(aX,    aY);
+    gRenderBatch.TexCoord(aTex.u2, aTex.v2); gRenderBatch.TexCoord2(aAlt.u2, aAlt.v2); gRenderBatch.Vertex(right, aY);
+    gRenderBatch.TexCoord(aTex.u2, aTex.v1); gRenderBatch.TexCoord2(aAlt.u2, aAlt.v1); gRenderBatch.Vertex(right, top);
+    gRenderBatch.TexCoord(aTex.u1, aTex.v1); gRenderBatch.TexCoord2(aAlt.u1, aAlt.v1); gRenderBatch.Vertex(aX,    top);
+  gRenderBatch.EndPrimitive;
+end;
 
 
 { TKMRenderPool }
@@ -269,11 +288,28 @@ begin
 end;
 
 
+procedure TKMRenderPool.SetLineWidth(aWidth: Single);
+begin
+  gRenderBatch.LineWidth := aWidth;
+
+  // TKMRenderAux uses the line state of OpenGL until it is ported (#13)
+  if not TKMRender.IsGLES then
+    glLineWidth(aWidth);
+end;
+
+
 procedure TKMRenderPool.SetDefaultRenderParams;
 begin
-  glLineWidth(fViewport.Zoom * 2);
-  glPointSize(fViewport.Zoom * 5);
-  glEnable(GL_LINE_SMOOTH);
+  SetLineWidth(fViewport.Zoom * 2);
+  gRenderBatch.PointSize := fViewport.Zoom * 5;
+  gRenderBatch.LineSmooth := True;
+
+  // Same for TKMRenderAux
+  if not TKMRender.IsGLES then
+  begin
+    glPointSize(fViewport.Zoom * 5);
+    glEnable(GL_LINE_SMOOTH);
+  end;
 end;
 
 
@@ -290,7 +326,11 @@ begin
 
   ApplyTransform;
 
-  glPushAttrib(GL_LINE_BIT or GL_POINT_BIT);
+  // UI is drawn on top of us and has its own lines
+  gRenderBatch.PushLineState;
+  if not TKMRender.IsGLES then
+    glPushAttrib(GL_LINE_BIT or GL_POINT_BIT); // For TKMRenderAux, see SetDefaultRenderParams
+  try
     SetDefaultRenderParams;
 
     // Render only within visible area
@@ -304,6 +344,7 @@ begin
     // With depth test we can render all terrain tiles and then apply light/shadow without worrying about
     // foothills shadows going over mountain tops. Each tile strip is rendered an next Z plane.
     // Means that Z-test on gpu will take care of clipping the foothill shadows
+    gRenderBatch.Flush;
     glEnable(GL_DEPTH_TEST);
 
     // Everything flat of terrain
@@ -315,6 +356,7 @@ begin
 
     // Disable depth test //and write to depth buffer,
     // so that terrain shadows could be applied seamlessly ontop
+    gRenderBatch.Flush;
     glDisable(GL_DEPTH_TEST);
 
     if mlOverlays in gGameParams.VisibleLayers then
@@ -360,8 +402,11 @@ begin
 
     // Cursor overlays (including blue-wire plans), go on top of everything
     RenderForegroundUI;
-
-  glPopAttrib;
+  finally
+    gRenderBatch.PopLineState;
+    if not TKMRender.IsGLES then
+      glPopAttrib;
+  end;
 end;
 
 
@@ -411,17 +456,11 @@ begin
   if gAIFields <> nil then
     gAIFields.Paint(aRect);
 
+  // Depth test is disabled already
   if SHOW_WALK_CONNECT then
-  begin
-    glPushAttrib(GL_DEPTH_BUFFER_BIT);
-      glDisable(GL_DEPTH_TEST);
-
-      for I := aRect.Top to aRect.Bottom do
-      for K := aRect.Left to aRect.Right do
-        gRenderAux.Text(K, I, IntToStr(gTerrain.Land^[I,K].WalkConnect[wcWalk]), $FFFFFFFF);
-
-    glPopAttrib;
-  end;
+    for I := aRect.Top to aRect.Bottom do
+    for K := aRect.Left to aRect.Right do
+      gRenderAux.Text(K, I, IntToStr(gTerrain.Land^[I,K].WalkConnect[wcWalk]), $FFFFFFFF);
 
   if SHOW_TERRAIN_WIRES then
     gRenderAux.Wires(aRect);
@@ -1208,34 +1247,25 @@ begin
   rX := RoundToTilePixel(aX);
   rY := RoundToTilePixel(aY);
 
+  // FOW is rendered over the top so no need to make sprites black anymore
+  if aDoHighlight then
+    gRenderBatch.Color(aHighlightColor or $FF000000)
+  else
+    gRenderBatch.Color(icWhite);
+
   with gGFXData[aRX, aId] do
   begin
-    // FOW is rendered over the top so no need to make sprites black anymore
-    glColor4ub(255, 255, 255, 255);
-
-    TKMRender.BindTexture(Tex.TexID);
-    if aDoHighlight then
-      glColor3ub(aHighlightColor and $FF, aHighlightColor shr 8 and $FF, aHighlightColor shr 16 and $FF);
-    glBegin(GL_QUADS);
-      glTexCoord2f(Tex.u1, Tex.v2); glVertex2f(rX                     , rY                      );
-      glTexCoord2f(Tex.u2, Tex.v2); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY                      );
-      glTexCoord2f(Tex.u2, Tex.v1); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY-pxHeight/CELL_SIZE_PX);
-      glTexCoord2f(Tex.u1, Tex.v1); glVertex2f(rX                     , rY-pxHeight/CELL_SIZE_PX);
-    glEnd;
-  end;
-
-  if gGFXData[aRX, aId].Alt.TexID <> 0 then
-    with gGFXData[aRX, aId] do
+    // Houses have no team color (transparent), their Alt is for the construction steps
+    if (Alt.TexID <> 0) and (aColor shr 24 <> 0) then
     begin
-      glColor4ubv(@aColor);
-      TKMRender.BindTexture(Alt.TexID);
-      glBegin(GL_QUADS);
-        glTexCoord2f(Alt.u1, Alt.v2); glVertex2f(rX                     , rY                      );
-        glTexCoord2f(Alt.u2, Alt.v2); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY                      );
-        glTexCoord2f(Alt.u2, Alt.v1); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY-pxHeight/CELL_SIZE_PX);
-        glTexCoord2f(Alt.u1, Alt.v1); glVertex2f(rX                     , rY-pxHeight/CELL_SIZE_PX);
-      glEnd;
-    end;
+      gRenderBatch.UseTeamColor(Tex.TexID, Alt.TexID);
+      gRenderBatch.Color2(aColor);
+    end
+    else
+      gRenderBatch.UseTexture(Tex.TexID);
+
+    DrawSprite(Tex, Alt, rX, rY, PxWidth, PxHeight);
+  end;
 end;
 
 
@@ -1246,6 +1276,21 @@ end;
 // where its mask is white AND where second mask is black
 procedure TKMRenderPool.RenderSpriteAlphaTest(aRX: TRXType; aId: Integer; aWoodProgress: Single; aX, aY: Single;
   aId2: Integer = 0; aStoneProgress: Single = 0; X2: Single = 0; Y2: Single = 0);
+
+  procedure DrawMask(aMaskId: Integer; aMaskX, aMaskY, aProgress: Single);
+  begin
+    with gGFXData[aRX, aMaskId] do
+    begin
+      // Sprite without a mask is rendered whole
+      if Alt.TexID <> 0 then
+        gRenderBatch.UseAlphaTest(Alt.TexID, 1 - aProgress)
+      else
+        gRenderBatch.UseFlat;
+      gRenderBatch.Color(icWhite);
+      DrawSprite(Alt, Alt, aMaskX, aMaskY, PxWidth, PxHeight);
+    end;
+  end;
+
 var
   tX, tY: Integer;
   rX, rY: Single;
@@ -1263,6 +1308,8 @@ begin
   X2 := RoundToTilePixel(X2);
   Y2 := RoundToTilePixel(Y2);
 
+  // Batch does not know about the stencil and the color mask, so draw it before every change of those
+  gRenderBatch.Flush;
   glClear(GL_STENCIL_BUFFER_BIT);
 
   // Setup stencil mask
@@ -1270,54 +1317,20 @@ begin
   glStencilFunc(GL_ALWAYS, 1, 1);
   glStencilOp(GL_REPLACE, GL_REPLACE, GL_REPLACE);
 
-  glPushAttrib(GL_COLOR_BUFFER_BIT);
-    // Do not render anything on screen while setting up stencil mask
-    glColorMask(False, False, False, False);
+  // Do not render anything on screen while setting up stencil mask
+  glColorMask(False, False, False, False);
 
-    // Prepare stencil mask. Sprite will be rendered only where are white pixels
-    glEnable(GL_ALPHA_TEST);
-    glBlendFunc(GL_ONE, GL_ZERO);
+  // Prepare stencil mask. Sprite will be rendered only where are white pixels
+  DrawMask(aId, rX, rY, aWoodProgress);
+  gRenderBatch.Flush;
 
-    // Wood progress
-    glAlphaFunc(GL_GREATER, 1 - aWoodProgress);
-    with gGFXData[aRX,aId] do
-    begin
-      glColor3f(1, 1, 1);
-      TKMRender.BindTexture(Alt.TexID);
-      glBegin(GL_QUADS);
-        glTexCoord2f(Alt.u1,Alt.v2); glVertex2f(rX                     , rY         );
-        glTexCoord2f(Alt.u2,Alt.v2); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY         );
-        glTexCoord2f(Alt.u2,Alt.v1); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY-pxHeight/CELL_SIZE_PX);
-        glTexCoord2f(Alt.u1,Alt.v1); glVertex2f(rX                     , rY-pxHeight/CELL_SIZE_PX);
-      glEnd;
-      TKMRender.BindTexture(0);
-    end;
-
-    // Stone progress
-    if aId2 <> 0 then
-    begin
-      glStencilOp(GL_DECR, GL_DECR, GL_DECR);
-
-      glAlphaFunc(GL_GREATER, 1 - aStoneProgress);
-        with gGFXData[aRX,aId2] do
-        begin
-          glColor3f(1, 1, 1);
-          TKMRender.BindTexture(Alt.TexID);
-          glBegin(GL_QUADS);
-            glTexCoord2f(Alt.u1,Alt.v2); glVertex2f(X2                     ,Y2         );
-            glTexCoord2f(Alt.u2,Alt.v2); glVertex2f(X2+pxWidth/CELL_SIZE_PX,Y2         );
-            glTexCoord2f(Alt.u2,Alt.v1); glVertex2f(X2+pxWidth/CELL_SIZE_PX,Y2-pxHeight/CELL_SIZE_PX);
-            glTexCoord2f(Alt.u1,Alt.v1); glVertex2f(X2                     ,Y2-pxHeight/CELL_SIZE_PX);
-          glEnd;
-          TKMRender.BindTexture(0);
-        end;
-    end;
-
-    glDisable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_ALWAYS, 0);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); // Revert alpha mode
-
-  glPopAttrib;
+  // Stone progress
+  if aId2 <> 0 then
+  begin
+    glStencilOp(GL_DECR, GL_DECR, GL_DECR);
+    DrawMask(aId2, X2, Y2, aStoneProgress);
+    gRenderBatch.Flush;
+  end;
 
   glStencilFunc(GL_EQUAL, 1, 1);
   glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -1327,17 +1340,11 @@ begin
   with gGFXData[aRX,aId] do
   begin
     // FOW is rendered over the top so no need to make sprites black anymore
-    glColor4ub(255, 255, 255, 255);
-
-    TKMRender.BindTexture(Tex.TexID);
-    glBegin(GL_QUADS);
-      glTexCoord2f(Tex.u1,Tex.v2); glVertex2f(rX                     , rY         );
-      glTexCoord2f(Tex.u2,Tex.v2); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY         );
-      glTexCoord2f(Tex.u2,Tex.v1); glVertex2f(rX+pxWidth/CELL_SIZE_PX, rY-pxHeight/CELL_SIZE_PX);
-      glTexCoord2f(Tex.u1,Tex.v1); glVertex2f(rX                     , rY-pxHeight/CELL_SIZE_PX);
-    glEnd;
-    TKMRender.BindTexture(0);
+    gRenderBatch.UseTexture(Tex.TexID);
+    gRenderBatch.Color(icWhite);
+    DrawSprite(Tex, Alt, rX, rY, PxWidth, PxHeight);
   end;
+  gRenderBatch.Flush;
 
   glDisable(GL_STENCIL_TEST);
 end;
@@ -1390,11 +1397,9 @@ procedure TKMRenderPool.RenderWireTile(const P: TKMPoint; aCol: TColor4; aInset:
 begin
   if not gTerrain.TileInMapCoords(P.X, P.Y) then Exit;
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
   //Change LineWidth
   if aLineWidth > 0 then
-    glLineWidth(aLineWidth);
+    SetLineWidth(aLineWidth);
 
   gRenderAux.RenderWireTile(P, aCol, aInset);
 
@@ -1419,17 +1424,15 @@ begin
   loc := aHouseSketch.Position;
   gRes.Houses[aHouseSketch.HouseType].Outline(fHouseOutline);
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-//  glColor3f(0, 1, 1);
-  glColor4ubv(@aCol);
-  glBegin(GL_LINE_LOOP);
+  gRenderBatch.Color(aCol);
+  gRenderBatch.BeginPrimitive(prLineLoop);
     for I := 0 to fHouseOutline.Count - 1 do
     begin
       X := loc.X + fHouseOutline[I].X - 3;
       Y := loc.Y + fHouseOutline[I].Y - 4;
-      glVertex2f(X, Y - gTerrain.LandExt^[Y+1, X+1].RenderHeight / CELL_HEIGHT_DIV);
+      gRenderBatch.Vertex(X, Y - gTerrain.LandExt^[Y+1, X+1].RenderHeight / CELL_HEIGHT_DIV);
     end;
-  glEnd;
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -1765,14 +1768,19 @@ procedure TKMRenderPool.DoRenderGroup(aUnitType: TKMUnitType; aLoc: TKMPointDir;
   end;
 
 begin
-  if TKMUnitGroup.IsFlagRenderBeforeUnit(aLoc.Dir) then
-  begin
-    PaintGroup;
-    RenderUnit(aUnitType, aLoc, UNIT_STILL_FRAMES[aLoc.Dir], aHandColor);
-  end else
-  begin
-    RenderUnit(aUnitType, aLoc, UNIT_STILL_FRAMES[aLoc.Dir], aHandColor);
-    PaintGroup;
+  gRenderBatch.BeginBatch;
+  try
+    if TKMUnitGroup.IsFlagRenderBeforeUnit(aLoc.Dir) then
+    begin
+      PaintGroup;
+      RenderUnit(aUnitType, aLoc, UNIT_STILL_FRAMES[aLoc.Dir], aHandColor);
+    end else
+    begin
+      RenderUnit(aUnitType, aLoc, UNIT_STILL_FRAMES[aLoc.Dir], aHandColor);
+      PaintGroup;
+    end;
+  finally
+    gRenderBatch.EndBatch;
   end;
 end;
 
@@ -1807,14 +1815,19 @@ begin
       else
         groupFlagColor := aFlagColor;
 
-      if G.IsFlagRenderBeforeUnit(U.Direction) then
-      begin
-        G.PaintHighlighted(0.0, aHandColor, groupFlagColor, True, aDoHighlight, aHighlightColor);
-        RenderUnit(U, U.Position, aHandColor, aDoHighlight, aHighlightColor);
-      end else
-      begin
-        RenderUnit(U, U.Position, aHandColor, aDoHighlight, aHighlightColor);
-        G.PaintHighlighted(0.0, aHandColor, groupFlagColor, True, aDoHighlight, aHighlightColor);
+      gRenderBatch.BeginBatch;
+      try
+        if G.IsFlagRenderBeforeUnit(U.Direction) then
+        begin
+          G.PaintHighlighted(0.0, aHandColor, groupFlagColor, True, aDoHighlight, aHighlightColor);
+          RenderUnit(U, U.Position, aHandColor, aDoHighlight, aHighlightColor);
+        end else
+        begin
+          RenderUnit(U, U.Position, aHandColor, aDoHighlight, aHighlightColor);
+          G.PaintHighlighted(0.0, aHandColor, groupFlagColor, True, aDoHighlight, aHighlightColor);
+        end;
+      finally
+        gRenderBatch.EndBatch;
       end;
       Result := True;
     end;
@@ -2177,11 +2190,11 @@ begin
   if SHOW_GROUND_LINES and sp1.NewInst then
   begin
     // Child ground lines are useless
-    glBegin(GL_LINES);
-      glColor3f(1,1,0.5);
-      glVertex2f(sp1.Feet.X + 0.15, gTerrain.RenderFlatToHeight(sp1.Feet).Y);
-      glVertex2f(sp1.Feet.X - 0.15, gTerrain.RenderFlatToHeight(sp1.Feet).Y);
-    glEnd;
+    gRenderBatch.Color(1, 1, 0.5);
+    gRenderBatch.BeginPrimitive(prLines);
+      gRenderBatch.Vertex(sp1.Feet.X + 0.15, gTerrain.RenderFlatToHeight(sp1.Feet).Y);
+      gRenderBatch.Vertex(sp1.Feet.X - 0.15, gTerrain.RenderFlatToHeight(sp1.Feet).Y);
+    gRenderBatch.EndPrimitive;
   end;
 end;
 
@@ -2199,13 +2212,17 @@ begin
   fDbgSpritesDrawn := 0;
   objectsCount := Length(fRenderOrder);
 
-  for I := 0 to objectsCount - 1 do
-  begin
-    K := fRenderOrder[I];
-    gRenderMatrix.Push;
+  // Thousands of sprites, draw them together
+  // gRenderAux is not ported yet, but it begins with TKMRender.BindTexture, which draws everything collected before it
+  gRenderBatch.BeginBatch;
+  try
+    for I := 0 to objectsCount - 1 do
+    begin
+      K := fRenderOrder[I];
 
       if RENDER_3D then
       begin
+        gRenderMatrix.Push;
         gRenderMatrix.Translate(fRenderList[K].Loc.X, fRenderList[K].Loc.Y, 0);
         gRenderMatrix.Rotate(gRenderPool.rHeading, -1, 0, 0);
         gRenderMatrix.Translate(-fRenderList[K].Loc.X, -fRenderList[K].Loc.Y, 0);
@@ -2219,7 +2236,12 @@ begin
         Inc(K);
         Inc(fDbgSpritesDrawn);
       until ((K = fCount) or fRenderList[K].NewInst);
-    gRenderMatrix.Pop;
+
+      if RENDER_3D then
+        gRenderMatrix.Pop;
+    end;
+  finally
+    gRenderBatch.EndBatch;
   end;
   {$IFDEF DBG_PERFLOG}
   gPerfLogs.SectionLeave(psFrameRenderList);

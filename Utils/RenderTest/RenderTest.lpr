@@ -26,7 +26,7 @@ type
 var
   Reference: TMemoryStream;
   FailedCount: Integer;
-  TexColor, TexAlpha, TexMask: Cardinal;
+  TexColor, TexAlpha, TexMask, TexSprite, TexBuild: Cardinal;
 
 
 procedure MakeTextures;
@@ -55,6 +55,29 @@ begin
   TexColor := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @color, tfRGB5A1, ftNearest, ftNearest);
   TexAlpha := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @alpha, tfRGBA8, ftNearest, ftNearest);
   TexMask := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @mask, tfAlpha8, ftNearest, ftNearest);
+end;
+
+
+// Body of a sprite with its shadow below, and a mask for the construction of a house: the lower the row, the sooner it is built
+procedure MakeSprites;
+var
+  I, K: Integer;
+  sprite, build: array [0..TEX_SIZE - 1, 0..TEX_SIZE - 1] of Cardinal;
+  shadow: Single;
+begin
+  for I := 0 to TEX_SIZE - 1 do
+    for K := 0 to TEX_SIZE - 1 do
+    begin
+      shadow := 1 - Sqr((K - 15.5) / 15) - Sqr((I - 25.5) / 6);
+      if (I in [3..24]) and (K in [6..25]) then
+        sprite[I, K] := $FF000000 or Cardinal(K * 8) or Cardinal(I * 8) shl 8 or Cardinal(I xor K) shl 19
+      else
+        sprite[I, K] := Cardinal(Round(Max(shadow, 0) * 160)) shl 24;
+      build[I, K] := $00FFFFFF or Cardinal(I * 7 + (I xor K) mod 8) shl 24;
+    end;
+
+  TexSprite := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @sprite[0, 0], tfRGBA8, ftNearest, ftNearest);
+  TexBuild := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @build[0, 0], tfAlpha8, ftNearest, ftNearest);
 end;
 
 
@@ -715,6 +738,203 @@ begin
 end;
 
 
+// Transformation of the map, see TKMRenderPool.ApplyTransform. Sprites are placed in tiles after it
+procedure PushMapTransform(aZoom: Single);
+begin
+  gRenderMatrix.Push;
+  gRenderMatrix.Scale(aZoom * CELL_SIZE_PX, aZoom * CELL_SIZE_PX, 1 / 256);
+  gRenderMatrix.Translate(0, 0, -3);
+end;
+
+
+// Lower-left corner at aX;aY. Takes the texture from aTexId and the mask from aMaskId, aMaskId = 0 is a sprite without the team color
+procedure DrawMapSprite(aMode: TKMDrawMode; aTexId, aMaskId: Cardinal; aX, aY: Single; aColor, aTeamColor: TColor4);
+const
+  W = TEX_SIZE / CELL_SIZE_PX;
+begin
+  if aMode = dmLegacy then
+  begin
+    glColor4ubv(@aColor);
+    LegacyTextureRect(aTexId, aX, aY - W, aX + W, aY);
+    if aMaskId = 0 then Exit;
+    glColor4ubv(@aTeamColor);
+    LegacyTextureRect(aMaskId, aX, aY - W, aX + W, aY);
+  end
+  else
+  begin
+    if aMaskId <> 0 then
+      gRenderBatch.UseTeamColor(aTexId, aMaskId)
+    else
+      gRenderBatch.UseTexture(aTexId);
+    gRenderBatch.Color(aColor);
+    gRenderBatch.Color2(aTeamColor);
+    gRenderBatch.BeginPrimitive(prQuads);
+      gRenderBatch.TexCoord(0, 1); gRenderBatch.TexCoord2(0, 1); gRenderBatch.Vertex(aX,     aY);
+      gRenderBatch.TexCoord(1, 1); gRenderBatch.TexCoord2(1, 1); gRenderBatch.Vertex(aX + W, aY);
+      gRenderBatch.TexCoord(1, 0); gRenderBatch.TexCoord2(1, 0); gRenderBatch.Vertex(aX + W, aY - W);
+      gRenderBatch.TexCoord(0, 0); gRenderBatch.TexCoord2(0, 0); gRenderBatch.Vertex(aX,     aY - W);
+    gRenderBatch.EndPrimitive;
+  end;
+end;
+
+
+// Overlapping units and trees with shadows, in the team colors, in the order of TKMRenderList. Last ones are highlighted
+procedure DrawMapSprites(aMode: TKMDrawMode);
+const
+  TEAM: array [0..3] of TColor4 = ($FF0707FF, $FF07FFFF, $FFFFB000, $00000000);
+var
+  I, K: Integer;
+  color: TColor4;
+begin
+  PushMapTransform(1);
+  for I := 0 to 8 do
+    for K := 0 to 9 do
+    begin
+      color := icWhite;
+      if I = 8 then
+        color := $FF1616FF; // DELETE_COLOR
+      if (I + K) mod 4 = 3 then
+        DrawMapSprite(aMode, TexAlpha, 0, K * 0.55 + 0.1, I * 0.6 + 1, color, 0)
+      else
+        DrawMapSprite(aMode, TexSprite, TexMask, K * 0.55 + 0.1, I * 0.6 + 1, color, TEAM[(I + K) mod 4]);
+    end;
+  gRenderMatrix.Pop;
+
+  PushMapTransform(2);
+  DrawMapSprite(aMode, TexSprite, TexMask, 1.2, 2, icWhite, TEAM[0]);
+  gRenderMatrix.Pop;
+end;
+
+
+// Same as TKMRenderPool.RenderSpriteAlphaTest: wooden part is hidden below the stone one, both are built up to some point
+procedure DrawConstruction(aMode: TKMDrawMode);
+
+  procedure DrawMask(aX, aY, aProgress: Single);
+  begin
+    if aMode = dmLegacy then
+    begin
+      glEnable(GL_ALPHA_TEST);
+      glAlphaFunc(GL_GREATER, 1 - aProgress);
+      DrawMapSprite(aMode, TexBuild, 0, aX, aY, icWhite, 0);
+      glDisable(GL_ALPHA_TEST);
+      glAlphaFunc(GL_ALWAYS, 0);
+    end
+    else
+    begin
+      gRenderBatch.UseAlphaTest(TexBuild, 1 - aProgress);
+      gRenderBatch.Color(icWhite);
+      gRenderBatch.TextureRect(aX, aY - TEX_SIZE / CELL_SIZE_PX, aX + TEX_SIZE / CELL_SIZE_PX, aY, 0, 0, 1, 1);
+      gRenderBatch.Flush;
+    end;
+  end;
+
+  procedure DrawStep(aTexId: Cardinal; aX, aY, aProgress: Single; aX2: Single = 0; aY2: Single = 0; aProgress2: Single = 0);
+  begin
+    gRenderBatch.Flush;
+    glClear(GL_STENCIL_BUFFER_BIT);
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 1, 1);
+    glStencilOp(GL_REPLACE, GL_REPLACE, GL_REPLACE);
+    glColorMask(False, False, False, False);
+    DrawMask(aX, aY, aProgress);
+    if aProgress2 > 0 then
+    begin
+      glStencilOp(GL_DECR, GL_DECR, GL_DECR);
+      DrawMask(aX2, aY2, aProgress2);
+    end;
+
+    glStencilFunc(GL_EQUAL, 1, 1);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    glColorMask(True, True, True, True);
+    DrawMapSprite(aMode, aTexId, 0, aX, aY, icWhite, 0);
+    gRenderBatch.Flush;
+    glDisable(GL_STENCIL_TEST);
+  end;
+
+var
+  I: Integer;
+  x, y, progress: Single;
+begin
+  PushMapTransform(1);
+  for I := 0 to 11 do
+  begin
+    x := I mod 4 * 1.5 + 0.2;
+    y := I div 4 * 1.8 + 1.2;
+    progress := (I mod 6 + 0.77) / 6;
+
+    DrawMapSprite(aMode, TexAlpha, 0, x + 0.3, y, icWhite, 0); // Has to be below
+    if I < 6 then
+      DrawStep(TexAlpha, x, y, progress)
+    else
+    begin
+      DrawStep(TexColor, x, y, 1, x + 0.1, y - 0.1, progress);
+      DrawStep(TexSprite, x + 0.1, y - 0.1, progress);
+    end;
+    DrawMapSprite(aMode, TexSprite, TexMask, x + 0.5, y + 0.3, icWhite, $FF0707FF); // Has to be on top and whole
+  end;
+  gRenderMatrix.Pop;
+end;
+
+
+// Outline of the selected house, the way TKMRenderPool.RenderHouseOutline draws it. Line of the UI that comes next is thin again
+procedure DrawSelection(aMode: TKMDrawMode);
+const
+  X: array [0..7] of Single = (1, 4, 4, 5, 5, 2, 2, 1);
+  Y: array [0..7] of Single = (1, 1.1, 2.1, 2, 4, 4.1, 3, 3.2);
+  ZOOM = 1.25;
+var
+  I: Integer;
+begin
+  if aMode = dmLegacy then
+  begin
+    glPushAttrib(GL_LINE_BIT or GL_POINT_BIT);
+    glLineWidth(ZOOM * 2);
+    glEnable(GL_LINE_SMOOTH);
+    TKMRender.BindTexture(0);
+    glColor4ub(0, 255, 255, 255);
+  end
+  else
+  begin
+    gRenderBatch.PushLineState;
+    gRenderBatch.LineWidth := ZOOM * 2;
+    gRenderBatch.LineSmooth := True;
+    gRenderBatch.Color(icCyan);
+  end;
+
+  PushMapTransform(ZOOM);
+  if aMode = dmLegacy then
+  begin
+    glBegin(GL_LINE_LOOP);
+    for I := 0 to High(X) do
+      glVertex2f(X[I], Y[I]);
+    glEnd;
+  end
+  else
+  begin
+    gRenderBatch.BeginPrimitive(prLineLoop);
+    for I := 0 to High(X) do
+      gRenderBatch.Vertex(X[I], Y[I]);
+    gRenderBatch.EndPrimitive;
+  end;
+  gRenderMatrix.Pop;
+
+  if aMode = dmLegacy then
+  begin
+    glPopAttrib;
+    glBegin(GL_LINES);
+      glVertex2f(10.5, 240.5); glVertex2f(240.5, 240.5);
+    glEnd;
+  end
+  else
+  begin
+    gRenderBatch.PopLineState;
+    gRenderBatch.BeginPrimitive(prLines);
+      gRenderBatch.Vertex(10.5, 240.5); gRenderBatch.Vertex(240.5, 240.5);
+    gRenderBatch.EndPrimitive;
+  end;
+end;
+
+
 procedure Draw(aProc: TKMDrawProc; aMode: TKMDrawMode; out aPixels: TKMPixels);
 var
   error: Cardinal;
@@ -852,6 +1072,9 @@ begin
   Check('Shapes', DrawShapes);
   Check('Order', DrawOrder);
   Check('Own VBO', DrawOwnVBO);
+  Check('Map sprites', DrawMapSprites);
+  Check('Construction', DrawConstruction);
+  Check('Selection', DrawSelection, 80); // Smooth lines
   CheckNesting;
 end;
 
@@ -920,7 +1143,7 @@ var
   isBenchmark: Boolean;
   referencePath: string;
   window: TKMRenderControl;
-  target, texture: Cardinal;
+  target, texture, stencil: Cardinal;
 begin
   referencePath := ExtractFilePath(ParamStr(0)) + 'RenderTest.ref';
 
@@ -938,10 +1161,15 @@ begin
     glGenFramebuffers(1, @target);
     glBindFramebuffer(GL_FRAMEBUFFER, target);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    glGenRenderbuffers(1, @stencil);
+    glBindRenderbuffer(GL_RENDERBUFFER, stencil);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_STENCIL_INDEX8, SIZE, SIZE);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, stencil);
     if glCheckFramebufferStatus(GL_FRAMEBUFFER) <> GL_FRAMEBUFFER_COMPLETE then
       raise Exception.Create('Can''t draw to a texture');
 
     MakeTextures;
+    MakeSprites;
 
     if isBenchmark then
       BenchmarkAll
@@ -949,6 +1177,7 @@ begin
       CheckAll;
 
     glDeleteFramebuffers(1, @target);
+    glDeleteRenderbuffers(1, @stencil);
     if not TKMRender.IsGLES and not isBenchmark then
       Reference.SaveToFile(referencePath);
   finally
