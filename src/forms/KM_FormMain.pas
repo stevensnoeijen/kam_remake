@@ -372,6 +372,7 @@ type
     function GetWindowParams: TKMWindowParamsRecord;
     procedure ShowInCustomWindow;
     procedure ShowInDefaultWindow;
+    procedure HideMainMenu;
     {$IFDEF MSWindows}
     procedure WMSysCommand(var Msg: TWMSysCommand); message WM_SYSCOMMAND;
     procedure WMExitSizeMove(var Msg: TMessage) ; message WM_EXITSIZEMOVE;
@@ -1448,6 +1449,17 @@ begin
 end;
 
 
+procedure TFormMain.HideMainMenu;
+begin
+  Menu := nil;
+  {$IFDEF FPC}
+  // LCL keeps the old window handle in a detached menu. Once the form's window is recreated (fsBorderStyle
+  // changes), updating any menu item sends a message to the destroyed widget, which segfaults on GTK2
+  MainMenu1.WindowHandle := 0;
+  {$ENDIF}
+end;
+
+
 procedure TFormMain.UpdateFormState;
 var
   I: Integer;
@@ -1479,7 +1491,7 @@ begin
 
   //For some reason cycling Form.Menu fixes the black bar appearing under the menu upon making it visible.
   //This is a better workaround than ClientHeight = +20 because it works on Lazarus and high DPI where Menu.Height <> 20.
-  Menu := nil;
+  HideMainMenu;
   if showCtrls then Menu := MainMenu1;
 
   mainGroup.Enabled  := showGroupBox and showCtrls;
@@ -2173,7 +2185,7 @@ begin
 
   gMain.CloseQuery(CanClose);
 
-  if menuHidden then Menu := nil;
+  if menuHidden then HideMainMenu;
 end;
 
 

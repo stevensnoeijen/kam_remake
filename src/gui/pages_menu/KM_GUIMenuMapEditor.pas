@@ -504,26 +504,25 @@ procedure TKMMenuMapEditor.LoadExistingClick(Sender: TObject);
 var
   map: TKMMapInfo;
 begin
+  map := nil;
   fMaps.Lock;
   try
     //This is also called by double clicking on a map in the list
     if Button_Load.Enabled and ColumnBox_MapEd.IsSelected then
-    begin
       //Make local copy of Map before Unlock
       map := fMaps[ColumnBox_MapEd.SelectedItemTag];
-
-      //Unlock before Terminate!
-      fMaps.Unlock;
-
-      //Terminate all
-      fMaps.TerminateScan;
-
-      if Assigned(OnNewMapEditor) then
-        OnNewMapEditor(map.FullPath('.dat'), 0, 0, map.CRC, map.MapAndDatCRC, Radio_MapType.ItemIndex <> 0);
-    end;
   finally
-    fMaps.Unlock; //Double unlock should not harm
+    //Unlock before TerminateScan and only once: releasing a lock we don't hold raises EThreadError on pthreads
+    fMaps.Unlock;
   end;
+
+  if map = nil then Exit;
+
+  //Terminate all
+  fMaps.TerminateScan;
+
+  if Assigned(OnNewMapEditor) then
+    OnNewMapEditor(map.FullPath('.dat'), 0, 0, map.CRC, map.MapAndDatCRC, Radio_MapType.ItemIndex <> 0);
 end;
 
 
