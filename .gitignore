@@ -106,3 +106,4 @@ SavesCMP/
 /lib/*-*/
 /lib/unittests/
 /KaM_Remake
+/Utils/DedicatedServer/KaM_DedicatedServer

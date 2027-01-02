@@ -17,6 +17,7 @@ lazbuild KaM_Remake.lpi          # binary: ./KaM_Remake, units: lib/x86_64-linux
 - `tools/patch-pascalscript.sh` rewrites one Delphi inline `var` in the submodule. It leaves the submodule dirty: don't commit that.
 - Run: `./KaM_Remake`. Without the original game data it shows an error dialog, and after OK prints `Exception: unit.dat can not be found, Knights and Merchants game data is missing in "<dir>"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
 - Data and writable files default to the binary's folder. Override with `--data-dir=` / `KAM_DATA_DIR` and `--user-dir=` / `KAM_USER_DIR`. In code use `GameDataDir`, `UserDataDir` or `GameAbsPath` (`KM_Defaults`), not `ExeDir`.
+- Multiplayer (LNet) test without game data: `Utils/LNetTest/build.sh` (see its header if LAN discovery fails behind a firewall). Run it after touching `src/net` or `src/ext/LNet`.
 
 ## Android
 Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`). Commands come with phase 3.

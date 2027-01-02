@@ -83,12 +83,12 @@ procedure TKMClientInfo.AttemptSend(aSocket: TLSocket);
 var
   lenSent: Integer;
 begin
-  if BufferLen <= 0 then Exit;
-
-  lenSent := aSocket.Send(Buffer[0], BufferLen);
-
-  if lenSent > 0 then
+  //Send until the socket would block: only then does LNet call CanSend for the rest
+  while BufferLen > 0 do
   begin
+    lenSent := aSocket.Send(Buffer[0], BufferLen);
+    if lenSent <= 0 then Break;
+
     BufferLen := BufferLen - lenSent;
     if BufferLen > 0 then
       Move(Buffer[lenSent], Buffer[0], BufferLen);
@@ -135,9 +135,8 @@ begin
   fSocketServer.OnDisconnect := ClientDisconnect;
   fSocketServer.OnReceive := ReceiveData;
   fSocketServer.OnCanSend := CanSend;
-  //This is the time it will wait in CallAction for the OS to respond, it's better than calling Sleep(1)
-  //This value could be higher, it won't cause delays since it's just a timeout on waiting for network events
-  fSocketServer.Timeout := 100;
+  //CallAction must not block: it is called from the game loop when we host
+  fSocketServer.Timeout := 0;
   fSocketServer.ReuseAddress := True; //Allows us to overwrite an old connection in the wait state rather than saying the port is still in use
   if not fSocketServer.Listen(aPort) then
     raise Exception.Create('Server failed to start');

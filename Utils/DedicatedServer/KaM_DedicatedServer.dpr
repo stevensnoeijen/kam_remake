@@ -104,12 +104,11 @@ begin
                                         fSettings.ServerPacketsAccumulatingDelay);
       end;
     end;
-    //In Lazarus LNet will wait for 1ms in CallAction for the OS to respond with socket events
-    //so we don't need to do ProcessMessage or Sleep here.
     {$IFDEF WDC}
     MyProcessMessages; //This will process network (or other) events
-    Sleep(1); //Don't hog CPU (this can also be used to create an artifical latency)
     {$ENDIF}
+    //LNet does not wait in CallAction, so we must sleep on all compilers
+    Sleep(1); //Don't hog CPU (this can also be used to create an artifical latency)
     CheckSynchronize(); //Update threads synchronization, as Console Timers work in a separate thread
   end;
 end;

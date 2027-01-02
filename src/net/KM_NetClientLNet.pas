@@ -16,7 +16,11 @@ type
 
   TKMNetClientLNet = class
   private
+    type TKMSocketState = (ssIdle, ssConnecting, ssEstablished);
+  private
     fSocket: TLTCP;
+    fState: TKMSocketState;
+    fLastError: string;
     fBuffer: array of byte;
     fBufferLen: Cardinal;
 
@@ -82,13 +86,18 @@ begin
   fSocket.OnConnect := Connected;
   fSocket.OnReceive := Receive;
   fSocket.OnError := Error;
+  fSocket.OnCanSend := CanSend;
   fSocket.Timeout := 0;
+  fBufferLen := 0; //Leftovers from a previous connection
+  fLastError := '';
+  fState := ssConnecting;
   try
     fSocket.Connect(aAddress, aPort);
     fSocket.CallAction;
   except
     on E: Exception do
     begin
+      fState := ssIdle;
       //Trap the exception and tell the user. Note: While debugging, Delphi will still stop execution for the exception, but normally the dialouge won't show.
       fOnConnectFailed(E.Message);
     end;
@@ -98,6 +107,7 @@ end;
 
 procedure TKMNetClientLNet.Disconnect;
 begin
+  fState := ssIdle;
   if fSocket <> nil then fSocket.Disconnect(True);
 end;
 
@@ -114,12 +124,12 @@ procedure TKMNetClientLNet.AttemptSend;
 var
   LenSent: Integer;
 begin
-  if fBufferLen <= 0 then Exit;
-
-  LenSent := fSocket.Send(fBuffer[0], fBufferLen);
-
-  if LenSent > 0 then
+  //Send until the socket would block: only then does LNet call CanSend for the rest
+  while fBufferLen > 0 do
   begin
+    LenSent := fSocket.Send(fBuffer[0], fBufferLen);
+    if LenSent <= 0 then Break;
+
     fBufferLen := fBufferLen - LenSent;
     if fBufferLen > 0 then
       Move(fBuffer[LenSent], fBuffer[0], fBufferLen);
@@ -161,13 +171,17 @@ end;
 
 procedure TKMNetClientLNet.Connected(aSocket: TLSocket);
 begin
-  fOnConnectSucceed(Self);
+  fState := ssEstablished;
   aSocket.SetState(ssNoDelay, True); //Send packets ASAP (disables Nagle's algorithm)
+  fOnConnectSucceed(Self);
 end;
 
 
 procedure TKMNetClientLNet.Disconnected(aSocket: TLSocket);
 begin
+  //A refused connection is reported by UpdateStateIdle as a failed connect instead
+  if fState <> ssEstablished then Exit;
+  fState := ssIdle;
   fOnSessionDisconnected(Self);
 end;
 
@@ -191,13 +205,29 @@ end;
 
 procedure TKMNetClientLNet.Error(const aMsg: string; aSocket: TLSocket);
 begin
+  fLastError := aMsg;
   fOnError('LNet Client Error: ' + aMsg);
 end;
 
 
 procedure TKMNetClientLNet.UpdateStateIdle;
 begin
-  if fSocket <> nil then fSocket.CallAction; //Process network events
+  if fSocket = nil then Exit;
+  fSocket.CallAction; //Process network events
+
+  //LNet does not report a failed connect or every lost connection through an event.
+  //We check here, outside of CallAction, so the handlers may safely disconnect or reconnect
+  if (fState = ssIdle) or fSocket.Connected or fSocket.Connecting then Exit;
+
+  if fState = ssConnecting then
+  begin
+    fState := ssIdle;
+    fOnConnectFailed(fLastError);
+  end else
+  begin
+    fState := ssIdle;
+    fOnSessionDisconnected(Self);
+  end;
 end;
 
 
