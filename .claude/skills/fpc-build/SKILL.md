@@ -27,6 +27,8 @@ Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME
 - Generics come from `Generics.Collections`: comparers take `constref`, no `TList.IndexOfItem`, sort arrays with `TArrayHelper<T>`.
 - Delphi and FPC declare some RTL callbacks differently (`AssertErrorProc` takes `ShortString`): a wrong signature compiles with `@` and corrupts memory.
 - `KM_FormMain.lfm` is generated: after changing the `.dfm` run `python3 tools/dfm2lfm.py`. A property LCL lacks fails only at runtime ("Unknown property"), add it to the script.
+- Releasing a critical section you don't hold is harmless-looking Delphi code, but raises `EThreadError` ("Thread error") on pthreads.
+- LCL GTK2: after `Form.Menu := nil` the menu keeps the old `WindowHandle`. Reset it (`TFormMain.HideMainMenu`), or later menu updates can segfault.
 - Keep sources CRLF, and don't re-encode non-UTF-8 files.
 
 ## Debugging
