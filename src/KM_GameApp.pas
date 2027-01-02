@@ -172,7 +172,7 @@ uses
   {$IFDEF USE_MAD_EXCEPT} KM_Exceptions, {$ENDIF}
   KM_System,
   {$IFNDEF USE_SDL2} KM_FormLogistics, {$ENDIF}
-  KM_Main, KM_Controls, KM_Log, KM_Sound, KM_GameInputProcess, KM_GameInputProcess_Multi,
+  KM_Main, KM_Controls, KM_Log, KM_RenderBatch, KM_Sound, KM_GameInputProcess, KM_GameInputProcess_Multi,
   KM_HandsCollection,
   KM_GameSavePoints,
   KM_Cursor, KM_ResTexts, KM_ResKeys, KM_ResTypes,
@@ -1259,7 +1259,14 @@ begin
     if gGame <> nil then
       gGame.Render(gRender)
     else
-      fMainMenuInterface.Paint;
+    begin
+      gRenderBatch.BeginBatch;
+      try
+        fMainMenuInterface.Paint;
+      finally
+        gRenderBatch.EndBatch;
+      end;
+    end;
 
     gRender.RenderBrightness(gGameSettings.GFX.Brightness);
   {$IFDEF DBG_PERFLOG}

@@ -3,30 +3,38 @@ program RenderTest;
 //   RenderTest           desktop OpenGL: compares the batch with glBegin/glEnd and saves the pixels of the batch to RenderTest.ref
 //   RenderTest --gles    OpenGL ES 3 (--gles=2 for OpenGL ES 2): compares the batch with RenderTest.ref
 //   RenderTest --bench   measures the time it takes to draw sprites instead, can be used together with --gles
-// Build and run all of them with Utils/RenderTest/run.sh. It does not need the game data nor a display
+// Build and run all of them with Utils/RenderTest/run.sh. It needs neither the original game data nor a display
 {$I ..\..\KaM_Remake.inc}
 uses
   {$IFDEF UNIX} cthreads, {$ENDIF}
-  SysUtils, Classes, Math,
+  SysUtils, Classes, Math, Generics.Collections,
   SDL2, dglOpenGL, KromOGLUtils,
-  KM_Defaults, KM_Log, KM_RenderTypes, KM_RenderControl, KM_Render,
-  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders, KM_RenderUI;
+  KM_CommonTypes, KM_Defaults, KM_Log, KM_Points, KM_RenderTypes, KM_RenderControl, KM_Render,
+  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders, KM_RenderUI,
+  KM_Resource, KM_ResFonts, KM_ResSprites, KM_ResTypes,
+  LegacyRenderUI;
 
 const
   SIZE = 256; // Of the picture
   TEX_SIZE = 32;
   ROUNDING = 2; // Colors are rounded several times on their way
+  // Ids of the pictures to test the UI with
+  SPRITE = 1;
+  SPRITE_MASK = 2; // Has a team color mask
 
 type
   TKMPixels = array [0..SIZE * SIZE - 1] of Cardinal;
   // Something a case draws in two ways
   TKMDrawMode = (dmLegacy, dmBatch);
   TKMDrawProc = procedure(aMode: TKMDrawMode);
+  // Methods of TKMRenderUI, see UICases.inc
+  TKMUICase = (ucButtons, ucBevels, ucPictures, ucBars, ucLines, ucShapes, ucShadows, ucTexts, ucMarkup, ucMinimap, ucCutouts);
 
 var
   Reference: TMemoryStream;
   FailedCount: Integer;
   TexColor, TexAlpha, TexMask: Cardinal;
+  UICase: TKMUICase;
 
 
 procedure MakeTextures;
@@ -55,6 +63,39 @@ begin
   TexColor := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @color, tfRGB5A1, ftNearest, ftNearest);
   TexAlpha := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @alpha, tfRGBA8, ftNearest, ftNearest);
   TexMask := TKMRender.GenTexture(TEX_SIZE, TEX_SIZE, @mask, tfAlpha8, ftNearest, ftNearest);
+end;
+
+
+// Fonts are in the repository, pictures are made of the textures above
+procedure MakeResources;
+
+  procedure SetPicture(aRX: TRXType; aID: Integer; aTexId, aMaskTexId: Cardinal);
+  begin
+    if aID > High(gGFXData[aRX]) then
+      SetLength(gGFXData[aRX], aID + 1);
+    with gGFXData[aRX, aID] do
+    begin
+      Tex.TexID := aTexId;
+      Tex.u1 := 0;
+      Tex.v1 := 0;
+      Tex.u2 := 1;
+      Tex.v2 := 1;
+      Alt := Tex;
+      Alt.TexID := aMaskTexId;
+      PxWidth := TEX_SIZE;
+      PxHeight := TEX_SIZE;
+    end;
+  end;
+
+begin
+  gRes := TKMResource.Create(nil, nil);
+  gRes.LoadLocaleAndFonts('eng', True);
+
+  SetPicture(rxGui, SPRITE, TexColor, 0);
+  SetPicture(rxGui, SPRITE_MASK, TexColor, TexMask);
+  SetPicture(rxGui, 402, TexColor, 0); // Background of the game buttons
+  SetPicture(rxGuiMain, SPRITE_MASK, TexAlpha, TexMask);
+  SetPicture(rxGuiMain, 9, TexColor, 0); // Background of the menu buttons
 end;
 
 
@@ -715,6 +756,42 @@ begin
 end;
 
 
+procedure DrawUILegacy(aCase: TKMUICase);
+type
+  TUI = TKMLegacyRenderUI;
+{$I UICases.inc}
+
+
+procedure DrawUIBatch(aCase: TKMUICase);
+type
+  TUI = TKMRenderUI;
+{$I UICases.inc}
+
+
+procedure DrawUI(aMode: TKMDrawMode);
+begin
+  if aMode = dmLegacy then
+    DrawUILegacy(UICase)
+  else
+  begin
+    // UI must neither use the line state it gets, nor change it
+    gRenderBatch.PushLineState;
+    try
+      gRenderBatch.LineWidth := 5;
+      gRenderBatch.LineSmooth := True;
+      gRenderBatch.LineStipple(3, $0F0F);
+
+      DrawUIBatch(UICase);
+
+      if (gRenderBatch.LineWidth <> 5) or not gRenderBatch.LineSmooth then
+        raise Exception.Create('UI has changed the line state');
+    finally
+      gRenderBatch.PopLineState;
+    end;
+  end;
+end;
+
+
 procedure Draw(aProc: TKMDrawProc; aMode: TKMDrawMode; out aPixels: TKMPixels);
 var
   error: Cardinal;
@@ -778,7 +855,9 @@ end;
 
 // Desktop OpenGL draws both ways, there is only one in OpenGL ES
 // aMaxDiff, aMaxPixels - for what glBegin/glEnd draws differently, depending on the driver
-procedure Check(const aName: string; aProc: TKMDrawProc; aMaxDiff: Integer = ROUNDING; aMaxPixels: Integer = 0);
+// aMaxDiffES2, aMaxPixelsES2 - for the textures that have more bits in plain OpenGL ES 2, see TKMRender.UpdateTexture
+procedure Check(const aName: string; aProc: TKMDrawProc; aMaxDiff: Integer = ROUNDING; aMaxPixels: Integer = 0;
+                aMaxDiffES2: Integer = ROUNDING; aMaxPixelsES2: Integer = 0);
 var
   expected, actual, collected: TKMPixels;
 begin
@@ -789,6 +868,9 @@ begin
 
   Draw(aProc, dmBatch, actual);
 
+  if TKMRender.IsGLES and not GL_VERSION_3_0 then
+    Compare(aName, expected, actual, aMaxDiffES2, aMaxPixelsES2)
+  else
   if TKMRender.IsGLES then
     Compare(aName, expected, actual, ROUNDING, 0)
   else
@@ -805,6 +887,14 @@ begin
     end;
     Compare(aName + ', batched', actual, collected, 0, 0);
   end;
+end;
+
+
+// Fonts are tfRGB5A1. Some letters are half-transparent, that is either 0 or 1 when alpha has a single bit
+procedure CheckUI(const aName: string; aCase: TKMUICase; aMaxPixels: Integer = 0; aMaxPixelsES2: Integer = 0);
+begin
+  UICase := aCase;
+  Check('UI ' + aName, DrawUI, ROUNDING, aMaxPixels, 4, aMaxPixelsES2);
 end;
 
 
@@ -852,6 +942,17 @@ begin
   Check('Shapes', DrawShapes);
   Check('Order', DrawOrder);
   Check('Own VBO', DrawOwnVBO);
+  CheckUI('buttons', ucButtons);
+  CheckUI('bevels', ucBevels);
+  CheckUI('pictures', ucPictures);
+  CheckUI('bars', ucBars);
+  CheckUI('lines', ucLines, 10); // Slanted ones again
+  CheckUI('shapes', ucShapes);
+  CheckUI('shadows', ucShadows);
+  CheckUI('texts', ucTexts);
+  CheckUI('markup', ucMarkup, 0, 150); // Chinese letters are the half-transparent ones
+  CheckUI('minimap', ucMinimap);
+  CheckUI('cutouts', ucCutouts, 5); // glClipPlane leaves some lines 1px too long or too short
   CheckNesting;
 end;
 
@@ -942,6 +1043,7 @@ begin
       raise Exception.Create('Can''t draw to a texture');
 
     MakeTextures;
+    MakeResources;
 
     if isBenchmark then
       BenchmarkAll
@@ -952,6 +1054,7 @@ begin
     if not TKMRender.IsGLES and not isBenchmark then
       Reference.SaveToFile(referencePath);
   finally
+    FreeAndNil(gRes);
     Reference.Free;
     FreeAndNil(gRender);
     window.Free;

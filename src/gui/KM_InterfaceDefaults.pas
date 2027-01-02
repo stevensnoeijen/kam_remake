@@ -140,7 +140,7 @@ implementation
 uses
   SysUtils, Math,
   KM_ControlsSwitch,
-  KM_Resource, KM_ResKeys, KM_RenderUI, KM_RenderAux, KM_Defaults, KM_DevPerfLog, KM_DevPerfLogTypes,
+  KM_Resource, KM_ResKeys, {$IFDEF DBG_PERFLOG} KM_RenderBatch, {$ENDIF} KM_RenderUI, KM_RenderAux, KM_Defaults, KM_DevPerfLog, KM_DevPerfLogTypes,
   KM_Cursor,
   KM_Music,
   KM_Sound,
@@ -665,6 +665,7 @@ begin
   // Hint should be painted above everything
   PaintHint;
   {$IFDEF DBG_PERFLOG}
+  gRenderBatch.Flush; // Draw the UI now, so that its GPU time goes to this section
   gPerfLogs.SectionLeave(psFrameGui);
   {$ENDIF}
 end;

@@ -331,7 +331,7 @@ uses
   KM_Sound, KM_ScriptSound,
   KM_PathFindingAStarOld, KM_PathFindingAStarNew, KM_PathFindingJPS,
   KM_Projectiles, KM_AIFields, KM_NetTypes,
-  KM_Main, KM_System, KM_GameApp, KM_RenderPool, KM_GameInfo, KM_GameClasses,
+  KM_Main, KM_System, KM_GameApp, KM_RenderBatch, KM_RenderPool, KM_GameInfo, KM_GameClasses,
   KM_Terrain, KM_TerrainTypes, KM_HandsCollection, KM_HandSpectator, KM_MapEdTypes,
   KM_MissionScript, KM_MissionScript_Info, KM_MissionScript_Standard,
   KM_GameInputProcess_Multi, KM_GameInputProcess_Single,
@@ -1556,11 +1556,16 @@ begin
 
     aRender.SetRenderMode(rm2D);
 
-    // Do not render UI when do save map to FBO
-    if not SAVE_MAP_TO_FBO_RENDER then
-      fActiveInterface.Paint;
+    gRenderBatch.BeginBatch;
+    try
+      // Do not render UI when do save map to FBO
+      if not SAVE_MAP_TO_FBO_RENDER then
+        fActiveInterface.Paint;
 
-    fGameInputProcess.Paint;
+      fGameInputProcess.Paint;
+    finally
+      gRenderBatch.EndBatch;
+    end;
 
   finally
     {$IFDEF DBG_PERFLOG}

@@ -86,9 +86,6 @@ const
     'varying vec4 vColor2;'#10 +
     'void main() {'#10 +
     '  gl_Position = uMVP * vec4(aPosition, 1.0);'#10 +
-    '  #ifndef GL_ES'#10 +
-    '  gl_ClipVertex = vec4(aPosition, 1.0);'#10 + // For glClipPlane, until TKMRenderUI gets rid of it
-    '  #endif'#10 +
     '  vTexCoord = aTexCoord;'#10 +
     '  vTexCoord2 = aTexCoord2;'#10 +
     '  vColor = aColor;'#10 +
