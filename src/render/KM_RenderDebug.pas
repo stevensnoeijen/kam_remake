@@ -36,7 +36,7 @@ type
 implementation
 uses
   Math, SysUtils,
-  KM_Game, KM_RenderAux,
+  KM_Game, KM_RenderAux, KM_RenderBatch,
   KM_Resource, KM_Terrain, KM_Houses, KM_HouseWoodcutters, KM_ResUnits,
   KM_HandsCollection, KM_Hand, KM_CommonUtils,
   KM_ResTypes, KM_DevPerfLog, KM_DevPerfLogTypes;
@@ -94,6 +94,7 @@ begin
   {$IFDEF DBG_PERFLOG}
   gPerfLogs.SectionEnter(psRenderDebug);
   {$ENDIF}
+  gRenderBatch.BeginBatch;
   try
     if not IsAreaInClip(aLoc, Ceil(aMaxRadius)) then
       Exit;
@@ -122,6 +123,7 @@ begin
     for K := 0 to fBorderPoints.Count - 1 do
       gRenderAux.LineOnTerrain(fBorderPoints[K], aLineColor);
   finally
+    gRenderBatch.EndBatch;
     {$IFDEF DBG_PERFLOG}
     gPerfLogs.SectionLeave(psRenderDebug);
     {$ENDIF}
@@ -189,44 +191,49 @@ begin
   gPerfLogs.SectionEnter(psRenderDebug);
   {$ENDIF}
 
-  //Draw tiles and shared borders first for all players
-  for I := 0 to gHands.Count - 1 do
-  begin
-    ResetAreaData; //Reset data for every hand
-
-    if I = gMySpectator.SelectedHandID then
+  gRenderBatch.BeginBatch;
+  try
+    //Draw tiles and shared borders first for all players
+    for I := 0 to gHands.Count - 1 do
     begin
-      fillColor := gHands[I].FlagColor and $60FFFFFF;
-      lineColor := icCyan;
-    end
-    else
-    begin
-      fillColor := gHands[I].FlagColor and $20FFFFFF;
-      lineColor := gHands[I].FlagColor;
-    end;
+      ResetAreaData; //Reset data for every hand
 
-    for K := 0 to gHands[I].AI.General.DefencePositions.Count - 1 do
-    begin
-      DP := gHands[I].AI.General.DefencePositions[K];
+      if I = gMySpectator.SelectedHandID then
+      begin
+        fillColor := gHands[I].FlagColor and $60FFFFFF;
+        lineColor := icCyan;
+      end
+      else
+      begin
+        fillColor := gHands[I].FlagColor and $20FFFFFF;
+        lineColor := gHands[I].FlagColor;
+      end;
 
-      if not IsAreaInClip(DP.Position.Loc, DP.Radius) then
+      for K := 0 to gHands[I].AI.General.DefencePositions.Count - 1 do
+      begin
+        DP := gHands[I].AI.General.DefencePositions[K];
+
+        if not IsAreaInClip(DP.Position.Loc, DP.Radius) then
+          Continue;
+
+        CollectAreaTiles(fAreaTilesLand, DP.Position.Loc, 0, DP.Radius, lfLengthDiag);
+      end;
+
+      //Draw quads
+      gRenderAux.SetColor(fillColor); //Setting color initially will be much faster, than calling it on every cell
+      for J := 0 to gTerrain.MapY - 1 do
+        for K := 0 to gTerrain.MapX - 1 do
+          if fAreaTilesLand[J, K] then
+            gRenderAux.QuadI(K + 1, J + 1); //gTerrain is 1-based...
+
+      if not fMarchingSquares.IdentifyPerimeters(fBorderPoints) then
         Continue;
 
-      CollectAreaTiles(fAreaTilesLand, DP.Position.Loc, 0, DP.Radius, lfLengthDiag);
+      for K := 0 to fBorderPoints.Count - 1 do
+        gRenderAux.LineOnTerrain(fBorderPoints[K], lineColor);
     end;
-
-    //Draw quads
-    gRenderAux.SetColor(fillColor); //Setting color initially will be much faster, than calling it on every cell
-    for J := 0 to gTerrain.MapY - 1 do
-      for K := 0 to gTerrain.MapX - 1 do
-        if fAreaTilesLand[J, K] then
-          gRenderAux.QuadI(K + 1, J + 1); //gTerrain is 1-based...
-
-    if not fMarchingSquares.IdentifyPerimeters(fBorderPoints) then
-      Continue;
-
-    for K := 0 to fBorderPoints.Count - 1 do
-      gRenderAux.LineOnTerrain(fBorderPoints[K], lineColor);
+  finally
+    gRenderBatch.EndBatch;
   end;
 
   {$IFDEF DBG_PERFLOG}
@@ -493,18 +500,23 @@ begin
     end;
   end;
 
-  PaintOrePoints(ironOreP, IRON_ORE_COLOR);
-  PaintOrePoints(goldOreP, GOLD_ORE_COLOR);
-  PaintOrePoints(coalOreP, COAL_ORE_COLOR);
-  PaintOrePoints(selectedOreP, 0, True);
+  gRenderBatch.BeginBatch;
+  try
+    PaintOrePoints(ironOreP, IRON_ORE_COLOR);
+    PaintOrePoints(goldOreP, GOLD_ORE_COLOR);
+    PaintOrePoints(coalOreP, COAL_ORE_COLOR);
+    PaintOrePoints(selectedOreP, 0, True);
 
-  PaintMiningPoints(woodcutterPts, WOODCUTTER_COLOR, False, False, True);
-  PaintMiningPoints(quarryPts, QUARRY_COLOR);
-  PaintMiningPoints(fisherHutPts, FISHERHUT_COLOR);
-  PaintMiningPoints(farmPts, FARM_COLOR, False, True);
-  PaintMiningPoints(wineyardPts, WINEYARD_COLOR);
-  // Show selected points as vertexes if woodcutter house is selected
-  PaintMiningPoints(selectedPts, 0, True, False, (gMySpectator.Selected is TKMHouse) and (TKMHouse(gMySpectator.Selected).HouseType = htWoodcutters));
+    PaintMiningPoints(woodcutterPts, WOODCUTTER_COLOR, False, False, True);
+    PaintMiningPoints(quarryPts, QUARRY_COLOR);
+    PaintMiningPoints(fisherHutPts, FISHERHUT_COLOR);
+    PaintMiningPoints(farmPts, FARM_COLOR, False, True);
+    PaintMiningPoints(wineyardPts, WINEYARD_COLOR);
+    // Show selected points as vertexes if woodcutter house is selected
+    PaintMiningPoints(selectedPts, 0, True, False, (gMySpectator.Selected is TKMHouse) and (TKMHouse(gMySpectator.Selected).HouseType = htWoodcutters));
+  finally
+    gRenderBatch.EndBatch;
+  end;
 
 
   {$IFDEF DBG_PERFLOG}

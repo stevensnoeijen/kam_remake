@@ -3,7 +3,8 @@ unit KM_RenderAux;
 interface
 uses
  KromOGLUtils,
- KM_CommonClasses, KM_CommonTypes, KM_Points;
+ KM_CommonClasses, KM_CommonTypes, KM_Points,
+ KM_RenderBatch;
 
 type
   TKMLineMode = (lmStrip, lmPairs);
@@ -16,6 +17,8 @@ type
     procedure RenderLine(x1, y1, x2, y2: Single);
     procedure RenderQuad(pX, pY: Integer); overload;
     procedure RenderQuad(pX, pY: Single); overload;
+    procedure BeginFlat(aPrimitive: TKMPrimitive);
+    procedure PushThickness(aThickness: Integer);
   public
     procedure Circle(x, y, rad: Single; Fill, Line: TColor4);
     procedure CircleOnTerrain(x, y, rad: Single; Fill, Line: TColor4); overload;
@@ -64,43 +67,56 @@ var
 implementation
 uses
   SysUtils, Math,
-  dglOpenGL,
   KromUtils,
   KM_Defaults,
   // Do not add KM_Game dependancy, use KM_RenderGameAux instead
   KM_GameParams,
-  KM_Render, KM_Terrain, KM_TerrainTypes, KM_ResTileset, KM_CommonUtils;
+  KM_Render, KM_Terrain, KM_TerrainTypes, KM_ResTileset, KM_CommonUtils,
+  KM_RenderMatrix, KM_RenderUI, KM_Resource, KM_ResFonts;
+
+
+// Replacement for glBegin of untextured primitives
+procedure TKMRenderAux.BeginFlat(aPrimitive: TKMPrimitive);
+begin
+  gRenderBatch.UseFlat;
+  gRenderBatch.BeginPrimitive(aPrimitive);
+end;
+
+
+// Use line width of the caller when aThickness is -1. Has to be followed by gRenderBatch.PopLineState
+procedure TKMRenderAux.PushThickness(aThickness: Integer);
+begin
+  gRenderBatch.PushLineState;
+  if aThickness <> -1 then
+    gRenderBatch.LineWidth := aThickness;
+end;
 
 
 //Simple dot to know where it actualy is
 procedure TKMRenderAux.RenderDot(pX, pY: Single; Size: Single = 0.05);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
   //Render as quad to control the size of it
-  glBegin(GL_QUADS);
-    glkRect(pX - Size, pY + Size, pX + Size, pY - Size);
-  glEnd;
+  BeginFlat(prQuads);
+    gRenderBatch.VertexRect(pX - Size, pY + Size, pX + Size, pY - Size);
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.RenderDotOnTile(pX, pY: Single; aSize: Single = 0.1);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
   pY := gTerrain.RenderFlatToHeight(pX, pY);
-  glBegin(GL_QUADS);
-    glkRect(pX - aSize/2, pY + aSize/2, pX + aSize/2, pY - aSize/2);
-  glEnd;
+  BeginFlat(prQuads);
+    gRenderBatch.VertexRect(pX - aSize/2, pY + aSize/2, pX + aSize/2, pY - aSize/2);
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.RenderLine(x1, y1, x2, y2: Single);
 begin
-  // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-  glBegin(GL_LINES);
-    glVertex2f(x1, gTerrain.RenderFlatToHeight(x1, y1));
-    glVertex2f(x2, gTerrain.RenderFlatToHeight(x2, y2));
-  glEnd;
+  BeginFlat(prLines);
+    gRenderBatch.Vertex(x1, gTerrain.RenderFlatToHeight(x1, y1));
+    gRenderBatch.Vertex(x2, gTerrain.RenderFlatToHeight(x2, y2));
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -108,14 +124,13 @@ procedure TKMRenderAux.RenderQuad(pX, pY: Integer);
 begin
   if not gTerrain.TileInMapCoords(pX, pY) then Exit;
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glBegin(GL_QUADS);
+  BeginFlat(prQuads);
     with gTerrain do
-    glkQuad(pX-1,pY-1-LandExt^[pY  ,pX  ].RenderHeight/CELL_HEIGHT_DIV,
-            pX  ,pY-1-LandExt^[pY  ,pX+1].RenderHeight/CELL_HEIGHT_DIV,
-            pX  ,pY-  LandExt^[pY+1,pX+1].RenderHeight/CELL_HEIGHT_DIV,
-            pX-1,pY-  LandExt^[pY+1,pX  ].RenderHeight/CELL_HEIGHT_DIV);
-  glEnd;
+    gRenderBatch.VertexQuad(pX-1,pY-1-LandExt^[pY  ,pX  ].RenderHeight/CELL_HEIGHT_DIV,
+                            pX  ,pY-1-LandExt^[pY  ,pX+1].RenderHeight/CELL_HEIGHT_DIV,
+                            pX  ,pY-  LandExt^[pY+1,pX+1].RenderHeight/CELL_HEIGHT_DIV,
+                            pX-1,pY-  LandExt^[pY+1,pX  ].RenderHeight/CELL_HEIGHT_DIV);
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -127,14 +142,12 @@ begin
 
   rect := gTerrain.EnsureVerticesRectWithinMap(rect);
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glBegin(GL_QUADS);
-    with gTerrain do
-    glkQuad(rect.Left,  gTerrain.RenderFlatToHeight(rect.Left,  rect.Top),
-            rect.Right, gTerrain.RenderFlatToHeight(rect.Right, rect.Top),
-            rect.Right, gTerrain.RenderFlatToHeight(rect.Right, rect.Bottom),
-            rect.Left,  gTerrain.RenderFlatToHeight(rect.Left,  rect.Bottom));
-  glEnd;
+  BeginFlat(prQuads);
+    gRenderBatch.VertexQuad(rect.Left,  gTerrain.RenderFlatToHeight(rect.Left,  rect.Top),
+                            rect.Right, gTerrain.RenderFlatToHeight(rect.Right, rect.Top),
+                            rect.Right, gTerrain.RenderFlatToHeight(rect.Right, rect.Bottom),
+                            rect.Left,  gTerrain.RenderFlatToHeight(rect.Left,  rect.Bottom));
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -144,24 +157,23 @@ const
 var
   I: Integer;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glPushMatrix;
-    glTranslatef(X, Y, 0);
-    glColor4ubv(@Fill);
-    glBegin(GL_POLYGON);
+  gRenderMatrix.Push;
+    gRenderMatrix.Translate(X, Y);
+    gRenderBatch.Color(Fill);
+    BeginFlat(prPolygon);
       for I := -SEC_COUNT to SEC_COUNT do
-        glVertex2f(Cos(I/SEC_COUNT*pi)*Rad, Sin(I/SEC_COUNT*pi)*Rad);//-1..1
-    glEnd;
-    glBegin(GL_POLYGON);
+        gRenderBatch.Vertex(Cos(I/SEC_COUNT*pi)*Rad, Sin(I/SEC_COUNT*pi)*Rad);//-1..1
+    gRenderBatch.EndPrimitive;
+    BeginFlat(prPolygon);
       for I := -SEC_COUNT to SEC_COUNT do
-        glVertex2f(Cos(I/SEC_COUNT*pi)*Rad/3, Sin(I/SEC_COUNT*pi)*Rad/3);//-1..1
-    glEnd;
-    glColor4ubv(@Line);
-    glBegin(GL_LINE_STRIP);
+        gRenderBatch.Vertex(Cos(I/SEC_COUNT*pi)*Rad/3, Sin(I/SEC_COUNT*pi)*Rad/3);//-1..1
+    gRenderBatch.EndPrimitive;
+    gRenderBatch.Color(Line);
+    BeginFlat(prLineStrip);
       for I := -SEC_COUNT to SEC_COUNT do
-        glVertex2f(Cos(I/SEC_COUNT*pi)*Rad, Sin(I/SEC_COUNT*pi)*Rad);//-1..1
-    glEnd;
-  glPopMatrix;
+        gRenderBatch.Vertex(Cos(I/SEC_COUNT*pi)*Rad, Sin(I/SEC_COUNT*pi)*Rad);//-1..1
+    gRenderBatch.EndPrimitive;
+  gRenderMatrix.Pop;
 end;
 
 
@@ -178,83 +190,71 @@ var
   I: Integer;
   C, S: Single;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@Fill);
-  glBegin(GL_POLYGON);
+  gRenderBatch.Color(Fill);
+  BeginFlat(prPolygon);
     for I := -SEC_COUNT to SEC_COUNT - 1 do
     begin
       C := Cos(I / SEC_COUNT * Pi) * Rad;
       S := Sin(I / SEC_COUNT * Pi) * Rad;
-      glVertex2f(X + C, gTerrain.RenderFlatToHeight(X + C, Y + S));
+      gRenderBatch.Vertex(X + C, gTerrain.RenderFlatToHeight(X + C, Y + S));
     end;
-  glEnd;
-  glColor4ubv(@Line);
-  glBegin(GL_LINE_LOOP);
+  gRenderBatch.EndPrimitive;
+  gRenderBatch.Color(Line);
+  BeginFlat(prLineLoop);
     for I := -SEC_COUNT to SEC_COUNT - 1 do
     begin
       C := Cos(I / SEC_COUNT * Pi) * Rad;
       S := Sin(I / SEC_COUNT * Pi) * Rad;
-      glVertex2f(X + C, gTerrain.RenderFlatToHeight(X + C, Y + S));
+      gRenderBatch.Vertex(X + C, gTerrain.RenderFlatToHeight(X + C, Y + S));
     end;
-  glEnd;
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.SquareOnTerrain(X1, Y1, X2, Y2: Single; aLineColor: TColor4; aThickness: Integer = -1);
 var
-  I, lineWidth: Integer;
+  I: Integer;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aLineColor);
+  gRenderBatch.Color(aLineColor);
+  PushThickness(aThickness);
 
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glBegin(GL_LINE_LOOP);
-    glVertex2f(X1, gTerrain.RenderFlatToHeight(X1, Y1));
+  BeginFlat(prLineLoop);
+    gRenderBatch.Vertex(X1, gTerrain.RenderFlatToHeight(X1, Y1));
     for I := Ceil(X1) to Trunc(X2) do
-      glVertex2f(I, gTerrain.RenderFlatToHeight(I, Y1));
-    glVertex2f(X2, gTerrain.RenderFlatToHeight(X2, Y1));
+      gRenderBatch.Vertex(I, gTerrain.RenderFlatToHeight(I, Y1));
+    gRenderBatch.Vertex(X2, gTerrain.RenderFlatToHeight(X2, Y1));
 
-    glVertex2f(X2, gTerrain.RenderFlatToHeight(X2, Y2));
+    gRenderBatch.Vertex(X2, gTerrain.RenderFlatToHeight(X2, Y2));
     for I := Trunc(X2) downto Ceil(X1) do
-      glVertex2f(I, gTerrain.RenderFlatToHeight(I, Y2));
-    glVertex2f(X1, gTerrain.RenderFlatToHeight(X1, Y2));
-  glEnd;
+      gRenderBatch.Vertex(I, gTerrain.RenderFlatToHeight(I, Y2));
+    gRenderBatch.Vertex(X1, gTerrain.RenderFlatToHeight(X1, Y2));
+  gRenderBatch.EndPrimitive;
 
-    // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.Dot(X,Y: Single; aCol: TColor4; aSize: Single = 0.05);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
   RenderDot(X, Y, aSize);
 end;
 
 
 procedure TKMRenderAux.DotOnTerrain(x, y: Single; aCol: TColor4; aSize: Single = 0.05);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
   RenderDot(X, gTerrain.RenderFlatToHeight(X, Y), aSize);
 end;
 
 
 procedure TKMRenderAux.LineOnTerrain(x1, y1, x2, y2: Single; aCol: TColor4; aPattern: Word = $FFFF; aDots: Boolean = True);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
-  glEnable(GL_LINE_STIPPLE);
-  glLineStipple(2, aPattern);
+  gRenderBatch.Color(aCol);
+  gRenderBatch.PushLineState;
+  gRenderBatch.LineStipple(2, aPattern);
   RenderLine(X1,Y1,X2,Y2);
-  glDisable(GL_LINE_STIPPLE);
+  gRenderBatch.PopLineState;
   if aDots then
   begin
     RenderDot(X1, gTerrain.RenderFlatToHeight(X1, Y1));
@@ -288,214 +288,159 @@ end;
 
 
 procedure TKMRenderAux.Line(X1,Y1,X2,Y2: Single; aCol: TColor4; aPattern: Word = $FFFF; aThickness: Integer = -1);
-var
-  lineWidth: Integer;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
+  PushThickness(aThickness);
+  gRenderBatch.LineStipple(2, aPattern);
 
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glEnable(GL_LINE_STIPPLE);
-  glLineStipple(2, aPattern);
-
-  glBegin(GL_LINES);
-    glVertex2f(x1, y1);
-    glVertex2f(x2, y2);
-  glEnd;
-  glDisable(GL_LINE_STIPPLE);
+  BeginFlat(prLines);
+    gRenderBatch.Vertex(x1, y1);
+    gRenderBatch.Vertex(x2, y2);
+  gRenderBatch.EndPrimitive;
 
   RenderDot(X1, Y1);
   RenderDot(X2, Y2);
 
-  // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.Line(const aPoints: TKMPointFArray; const aColor: TKMColor4f; aThickness: Integer = -1; aLineMode: TKMLineMode = lmStrip;
                           aPattern: Word = $FFFF);
 var
-  I, lineWidth: Integer;
+  I: Integer;
+  primitive: TKMPrimitive;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glColor4f(aColor.R, aColor.G, aColor.B, aColor.A);
-
   case aLineMode of
-    lmStrip:  glBegin(GL_LINE_STRIP);
-    lmPairs:  glBegin(GL_LINES);
+    lmStrip:  primitive := prLineStrip;
+    lmPairs:  primitive := prLines;
   else
     raise Exception.Create('Wrong LineMode');
   end;
 
-  for I := 0 to High(aPoints) do
-    glVertex2f(aPoints[I].X, aPoints[I].Y);
+  gRenderBatch.Color(aColor.R, aColor.G, aColor.B, aColor.A);
+  PushThickness(aThickness);
 
-  glEnd;
+  BeginFlat(primitive);
+    for I := 0 to High(aPoints) do
+      gRenderBatch.Vertex(aPoints[I].X, aPoints[I].Y);
+  gRenderBatch.EndPrimitive;
 
-  // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.Square(const aRect: TKMRect; const aColor: TKMColor4f);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glBegin(GL_QUADS);
-    with gTerrain do
-    glkQuad(aRect.Left,  aRect.Top,
-            aRect.Right, aRect.Top,
-            aRect.Right, aRect.Bottom,
-            aRect.Left,  aRect.Bottom);
-  glEnd;
-
+  gRenderBatch.Color(aColor.R, aColor.G, aColor.B, aColor.A);
+  BeginFlat(prQuads);
+    gRenderBatch.VertexRect(aRect.Left, aRect.Top, aRect.Right, aRect.Bottom);
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.LineOnTerrain(const aPoints: TKMPointFArray; aColor: Cardinal; aThickness: Integer = -1;
                                    aLineMode: TKMLineMode = lmStrip; aPattern: Word = $FFFF);
 var
-  I, lineWidth: Integer;
+  I: Integer;
+  primitive: TKMPrimitive;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glColor4ubv(@aColor);
-//  glColor4f(aColor.R, aColor.G, aColor.B, aColor.A);
-
   case aLineMode of
-    lmStrip:  glBegin(GL_LINE_STRIP);
-    lmPairs:  glBegin(GL_LINES);
-    else      raise Exception.Create('Wrong LineMode');
+    lmStrip:  primitive := prLineStrip;
+    lmPairs:  primitive := prLines;
+  else
+    raise Exception.Create('Wrong LineMode');
   end;
 
-  for I := 0 to High(aPoints) do
-    glVertex2f(aPoints[I].X, gTerrain.RenderFlatToHeight(aPoints[I].X, aPoints[I].Y));
+  gRenderBatch.Color(aColor);
+  PushThickness(aThickness);
 
-  glEnd;
+  BeginFlat(primitive);
+    for I := 0 to High(aPoints) do
+      gRenderBatch.Vertex(aPoints[I].X, gTerrain.RenderFlatToHeight(aPoints[I].X, aPoints[I].Y));
+  gRenderBatch.EndPrimitive;
 
-  // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.LineOnTerrain(const aPoints: TKMPointArray; aColor: Cardinal; aThickness: Integer;
                                    aLineMode: TKMLineMode; aPattern: Word);
 var
-  I, lineWidth: Integer;
+  I: Integer;
+  primitive: TKMPrimitive;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glColor4ubv(@aColor);
-//  glColor4f(aColor.R, aColor.G, aColor.B, aColor.A);
-
   case aLineMode of
-    lmStrip:  glBegin(GL_LINE_STRIP);
-    lmPairs:  glBegin(GL_LINES);
-    else      raise Exception.Create('Wrong LineMode');
+    lmStrip:  primitive := prLineStrip;
+    lmPairs:  primitive := prLines;
+  else
+    raise Exception.Create('Wrong LineMode');
   end;
 
-  for I := 0 to High(aPoints) do
-    glVertex2f(aPoints[I].X, gTerrain.RenderFlatToHeight(aPoints[I].X, aPoints[I].Y));
+  gRenderBatch.Color(aColor);
+  PushThickness(aThickness);
 
-  glEnd;
+  BeginFlat(primitive);
+    for I := 0 to High(aPoints) do
+      gRenderBatch.Vertex(aPoints[I].X, gTerrain.RenderFlatToHeight(aPoints[I].X, aPoints[I].Y));
+  gRenderBatch.EndPrimitive;
 
-  // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.LineOnTerrain(aPoints: TKMPointList; aColor: Cardinal; aInset: Single = 0; aThickness: Integer = -1;
                                    aLineMode: TKMLineMode = lmStrip; aPattern: Word = $FFFF);
 var
-  I, lineWidth: Integer;
+  I: Integer;
+  primitive: TKMPrimitive;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
-  if aThickness <> -1 then
-  begin
-    glGetIntegerv(GL_LINE_WIDTH, @lineWidth);
-    glLineWidth(aThickness);
-  end;
-
-  glColor4ubv(@aColor);
-//  glColor4f(aColor.R, aColor.G, aColor.B, aColor.A);
-
   case aLineMode of
-    lmStrip:  glBegin(GL_LINE_STRIP);
-    lmPairs:  glBegin(GL_LINES);
-    else      raise Exception.Create('Wrong LineMode');
+    lmStrip:  primitive := prLineStrip;
+    lmPairs:  primitive := prLines;
+  else
+    raise Exception.Create('Wrong LineMode');
   end;
 
-  for I := 0 to aPoints.Count - 1 do
-    glVertex2f(aPoints[I].X + aInset, gTerrain.RenderFlatToHeight(aPoints[I].X + aInset, aPoints[I].Y + aInset));
+  gRenderBatch.Color(aColor);
+  PushThickness(aThickness);
 
-  glEnd;
+  BeginFlat(primitive);
+    for I := 0 to aPoints.Count - 1 do
+      gRenderBatch.Vertex(aPoints[I].X + aInset, gTerrain.RenderFlatToHeight(aPoints[I].X + aInset, aPoints[I].Y + aInset));
+  gRenderBatch.EndPrimitive;
 
-  // Restore previous value for line width
-  if aThickness <> -1 then
-    glLineWidth(lineWidth);
-
+  gRenderBatch.PopLineState;
 end;
 
 
 procedure TKMRenderAux.Triangle(x1, y1, x2, y2, X3, Y3: Single; aCol: TColor4);
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
-
-  glBegin(GL_TRIANGLES);
-    glVertex2f(x1, y1);
-    glVertex2f(x2, y2);
-    glVertex2f(x3, y3);
-  glEnd;
+  gRenderBatch.Color(aCol);
+  BeginFlat(prTriangles);
+    gRenderBatch.Vertex(x1, y1);
+    gRenderBatch.Vertex(x2, y2);
+    gRenderBatch.Vertex(x3, y3);
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.TriangleOnTerrain(x1, y1, x2, y2, X3, Y3: Single; aCol: TColor4);
 begin
-  TKMRender.BindTexture(0);
-  glColor4ubv(@aCol);
-
-  glBegin(GL_TRIANGLES);
-    glVertex2f(x1, gTerrain.RenderFlatToHeight(x1, y1));
-    glVertex2f(x2, gTerrain.RenderFlatToHeight(x2, y2));
-    glVertex2f(x3, gTerrain.RenderFlatToHeight(x3, y3));
-  glEnd;
+  gRenderBatch.Color(aCol);
+  BeginFlat(prTriangles);
+    gRenderBatch.Vertex(x1, gTerrain.RenderFlatToHeight(x1, y1));
+    gRenderBatch.Vertex(x2, gTerrain.RenderFlatToHeight(x2, y2));
+    gRenderBatch.Vertex(x3, gTerrain.RenderFlatToHeight(x3, y3));
+  gRenderBatch.EndPrimitive;
 end;
 
 
 procedure TKMRenderAux.Projectile(x1, y1, x2, y2: Single);
 begin
-  glColor4f(1, 1, 0, 1);
+  gRenderBatch.Color(1, 1, 0);
   RenderDot(x1, y1);
-  glColor4f(1, 0, 0, 1);
+  gRenderBatch.Color(1, 0, 0);
   RenderDot(x2, y2, 0.1);
   RenderLine(x1, y1, x2, y2);
 end;
@@ -503,7 +448,7 @@ end;
 
 procedure TKMRenderAux.SetColor(aCol: Cardinal);
 begin
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
 end;
 
 
@@ -521,7 +466,7 @@ end;
 
 procedure TKMRenderAux.Quad(pX, pY: Integer; aCol: TColor4);
 begin
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
   RenderQuad(pX, pY);
 end;
 
@@ -540,7 +485,7 @@ end;
 
 procedure TKMRenderAux.Quad(pX, pY: Single; aCol: TColor4);
 begin
-  glColor4ubv(@aCol);
+  gRenderBatch.Color(aCol);
   RenderQuad(pX, pY);
 end;
 
@@ -551,14 +496,35 @@ begin
 end;
 
 
+// aConsiderTextLength - center the text, otherwise it starts at the position
+// Drawn with the game font, since OpenGL raster fonts are not available everywhere
 procedure TKMRenderAux.Text(pX, pY: Single; const aText: string; aCol: TColor4; const aInset: TKMPointF; aConsiderTextLength: Boolean = True);
+const
+  TEXT_FONT = fntMini;
+  CULL_MARGIN = 100; // Pixels
+  ALIGN: array [Boolean] of TKMTextAlign = (taLeft, taCenter);
+var
+  x, y, z: Single;
 begin
   if aText = '' then Exit;
+  // There are no flat screen coordinates to print at in the experimental 3D render
+  if RENDER_3D then Exit;
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  glColor4ubv(@aCol);
-  glRasterPos2f(pX + aInset.X - 0.5 - Byte(aConsiderTextLength)*Length(aText)/20, gTerrain.RenderFlatToHeight(pX + aInset.X - 0.5, pY + aInset.Y - 0.5));
-  glPrint(AnsiString(aText));
+  x := pX + aInset.X - 0.5;
+  y := gTerrain.RenderFlatToHeight(x, pY + aInset.Y - 0.5);
+  z := 0;
+  gRenderMatrix.Transform(x, y, z); // Into pixels, so the text does not scale with the zoom
+
+  // Also keeps the coordinates within SmallInt range
+  if not InRange(x, -CULL_MARGIN, gRender.ScreenX + CULL_MARGIN)
+  or not InRange(y, -CULL_MARGIN, gRender.ScreenY + CULL_MARGIN) then Exit;
+
+  gRenderMatrix.Push;
+    gRenderMatrix.LoadIdentity;
+    // Position is the base line of the text
+    TKMRenderUI.WriteText(Round(x), Round(y) - gRes.Fonts[TEXT_FONT].BaseHeight, 0, UnicodeString(aText), TEXT_FONT,
+                          ALIGN[aConsiderTextLength], aCol, True);
+  gRenderMatrix.Pop;
 end;
 
 
@@ -580,20 +546,25 @@ var
   I, K: Integer;
   vertexUsage: Byte;
 begin
-  for I := aRect.Top to aRect.Bottom do
-  for K := aRect.Left to aRect.Right do
-  begin
-    if gTerrain.Land^[I,K].IsVertexUnit <> vuNone then
+  gRenderBatch.BeginBatch;
+  try
+    for I := aRect.Top to aRect.Bottom do
+    for K := aRect.Left to aRect.Right do
     begin
-      vertexUsage := byte(gTerrain.Land^[I,K].IsVertexUnit);
-      glColor4f(1-vertexUsage/3, vertexUsage/3, 0.6, 0.8);
-      RenderDot(K, gTerrain.RenderFlatToHeight(K,I), 0.3);
+      if gTerrain.Land^[I,K].IsVertexUnit <> vuNone then
+      begin
+        vertexUsage := byte(gTerrain.Land^[I,K].IsVertexUnit);
+        gRenderBatch.Color(1-vertexUsage/3, vertexUsage/3, 0.6, 0.8);
+        RenderDot(K, gTerrain.RenderFlatToHeight(K,I), 0.3);
+      end;
+      if gTerrain.Land^[I,K].IsUnit <> nil then
+      begin
+        gRenderBatch.Color(0.17, 0.83, 0, 0.8);
+        RenderQuad(K,I);
+      end;
     end;
-    if gTerrain.Land^[I,K].IsUnit <> nil then
-    begin
-      glColor4f(0.17, 0.83, 0, 0.8);
-      RenderQuad(K,I);
-    end;
+  finally
+    gRenderBatch.EndBatch;
   end;
 end;
 
@@ -614,7 +585,6 @@ var
   col: TKMColor3f;
 begin
   if NodeList.Count = 0 then Exit;
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
 
 //  case aUnitType of
 //    1: glColor3f(1,0,0); //Serf
@@ -625,30 +595,30 @@ begin
 //  end;
 
   col := TKMColor3f.RandomWSeed(aUID);
-  glColor3f(col.R, col.G, col.B);
+  gRenderBatch.Color(col.R, col.G, col.B);
 
   for I := 0 to NodeList.Count - 1 do
     RenderDotOnTile(NodeList[I].X + 0.5, NodeList[I].Y + 0.5);
 
-  glBegin(GL_LINE_STRIP);
+  BeginFlat(prLineStrip);
     for I := 0 to NodeList.Count - 1 do
-      glVertex2f(NodeList[I].X-0.5, gTerrain.RenderFlatToHeight(NodeList[I].X-0.5, NodeList[I].Y-0.5));
-  glEnd;
+      gRenderBatch.Vertex(NodeList[I].X-0.5, gTerrain.RenderFlatToHeight(NodeList[I].X-0.5, NodeList[I].Y-0.5));
+  gRenderBatch.EndPrimitive;
 
   if SHOW_UNIT_ROUTES_STEPS then
     for I := 0 to NodeList.Count - 1 do
       Text(NodeList[I].X, NodeList[I].Y, IntToStr(I), $FFFFFFFF);
 
-  glColor4f(1,1,1,1); //Vector where unit is going to
+  gRenderBatch.Color(1,1,1); //Vector where unit is going to
   I := Pos;
   K := Min(Pos + 1, NodeList.Count - 1);
   faceX := Mix(NodeList[I].X - 0.5, NodeList[K].X - 0.5, 0.4);
   faceY := Mix(NodeList[I].Y - 0.5, NodeList[K].Y - 0.5, 0.4) + 0.2; //0.2 to render vector a bit lower so it won't gets overdrawned by another route
   RenderDotOnTile(NodeList[I].X + 0.5, NodeList[I].Y + 0.5 + 0.2);
-  glBegin(GL_LINES);
-    glVertex2f(NodeList[I].X-0.5, gTerrain.RenderFlatToHeight(NodeList[I].X+0.5,NodeList[I].Y+0.5) + 0.2);
-    glVertex2f(faceX, gTerrain.RenderFlatToHeight(faceX+1, faceY+1));
-  glEnd;
+  BeginFlat(prLines);
+    gRenderBatch.Vertex(NodeList[I].X-0.5, gTerrain.RenderFlatToHeight(NodeList[I].X+0.5,NodeList[I].Y+0.5) + 0.2);
+    gRenderBatch.Vertex(faceX, gTerrain.RenderFlatToHeight(faceX+1, faceY+1));
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -656,30 +626,32 @@ procedure TKMRenderAux.Wires(const aRect: TKMRect);
 var
   I, K: Integer;
 begin
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-  for I := aRect.Top to aRect.Bottom + 1 do
-  begin
-    glBegin(GL_LINE_STRIP);
-    for K := aRect.Left to aRect.Right + 1 do
-    begin
-      glColor4f(0.8, 1, 0.6, 1);
-      glVertex2d(K - 1, I - 1 - gTerrain.LandExt^[I, K].RenderHeight / CELL_HEIGHT_DIV);
-    end;
-    glEnd;
-  end;
-
-  glPushAttrib(GL_POINT_BIT);
-    glPointSize(3);
-    glBegin(GL_POINTS);
+  gRenderBatch.BeginBatch;
+  try
+    gRenderBatch.Color(0.8, 1, 0.6);
     for I := aRect.Top to aRect.Bottom + 1 do
-    for K := aRect.Left to aRect.Right + 1 do
     begin
-      //glColor4f(gTerrain.Land^[I,K].Height/100,0,0,1.2-sqrt(sqr(I-MapYc)+sqr(K-MapXc))/10);
-      glColor4f(Byte(gTerrain.Fences[I,K].Kind = fncHousePlan), Byte(gTerrain.Fences[I,K].Kind = fncHousePlan), 0, 1);
-      glVertex2d(K - 1, I - 1 - gTerrain.LandExt^[I, K].RenderHeight / CELL_HEIGHT_DIV);
+      BeginFlat(prLineStrip);
+      for K := aRect.Left to aRect.Right + 1 do
+        gRenderBatch.Vertex(K - 1, I - 1 - gTerrain.LandExt^[I, K].RenderHeight / CELL_HEIGHT_DIV);
+      gRenderBatch.EndPrimitive;
     end;
-    glEnd;
-  glPopAttrib;
+
+    gRenderBatch.PushLineState;
+      gRenderBatch.PointSize := 3;
+      BeginFlat(prPoints);
+      for I := aRect.Top to aRect.Bottom + 1 do
+      for K := aRect.Left to aRect.Right + 1 do
+      begin
+        //gRenderBatch.Color(gTerrain.Land^[I,K].Height/100,0,0,1.2-sqrt(sqr(I-MapYc)+sqr(K-MapXc))/10);
+        gRenderBatch.Color(Byte(gTerrain.Fences[I,K].Kind = fncHousePlan), Byte(gTerrain.Fences[I,K].Kind = fncHousePlan), 0);
+        gRenderBatch.Vertex(K - 1, I - 1 - gTerrain.LandExt^[I, K].RenderHeight / CELL_HEIGHT_DIV);
+      end;
+      gRenderBatch.EndPrimitive;
+    gRenderBatch.PopLineState;
+  finally
+    gRenderBatch.EndBatch;
+  end;
 end;
 
 
@@ -691,17 +663,15 @@ procedure TKMRenderAux.RenderWireTile(const P: TKMPoint; Col: TColor4; aInset: S
 begin
   if not gTerrain.TileInMapCoords(P.X, P.Y) then Exit;
 
-  TKMRender.BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
-
-  glColor4ubv(@Col);
-  glBegin(GL_LINE_LOOP);
+  gRenderBatch.Color(Col);
+  BeginFlat(prLineLoop);
     with gTerrain do begin
-      glVertex2f(P.X-1 + aInset, P.Y-1 + aInset - LandExt^[P.Y  ,P.X  ].RenderHeight/CELL_HEIGHT_DIV);
-      glVertex2f(P.X   - aInset, P.Y-1 + aInset - LandExt^[P.Y  ,P.X+1].RenderHeight/CELL_HEIGHT_DIV);
-      glVertex2f(P.X   - aInset, P.Y   - aInset - LandExt^[P.Y+1,P.X+1].RenderHeight/CELL_HEIGHT_DIV);
-      glVertex2f(P.X-1 + aInset, P.Y   - aInset - LandExt^[P.Y+1,P.X  ].RenderHeight/CELL_HEIGHT_DIV);
+      gRenderBatch.Vertex(P.X-1 + aInset, P.Y-1 + aInset - LandExt^[P.Y  ,P.X  ].RenderHeight/CELL_HEIGHT_DIV);
+      gRenderBatch.Vertex(P.X   - aInset, P.Y-1 + aInset - LandExt^[P.Y  ,P.X+1].RenderHeight/CELL_HEIGHT_DIV);
+      gRenderBatch.Vertex(P.X   - aInset, P.Y   - aInset - LandExt^[P.Y+1,P.X+1].RenderHeight/CELL_HEIGHT_DIV);
+      gRenderBatch.Vertex(P.X-1 + aInset, P.Y   - aInset - LandExt^[P.Y+1,P.X  ].RenderHeight/CELL_HEIGHT_DIV);
     end;
-  glEnd;
+  gRenderBatch.EndPrimitive;
 end;
 
 

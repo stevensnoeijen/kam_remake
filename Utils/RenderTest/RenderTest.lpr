@@ -10,7 +10,14 @@ uses
   SysUtils, Classes, Math,
   SDL2, dglOpenGL, KromOGLUtils,
   KM_Defaults, KM_Log, KM_RenderTypes, KM_RenderControl, KM_Render,
-  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders, KM_RenderUI;
+  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders, KM_RenderUI,
+  KM_CommonClasses, KM_CommonTypes, KM_CommonUtils, KM_Points, KM_Terrain, KM_TerrainTypes,
+  KM_RenderAux, KM_RenderGameAux,
+  LegacyRenderAux,
+  // TKMRenderAux needs the terrain and so most of the game. Names of these files differ in case from the uses clauses
+  KM_PathfindingRoad in '..\..\src\pathfinding\KM_PathFindingRoad.pas',
+  KM_HouseTownhall in '..\..\src\houses\KM_HouseTownHall.pas',
+  KM_UnitWorkplan in '..\..\src\units\KM_UnitWorkPlan.pas';
 
 const
   SIZE = 256; // Of the picture
@@ -715,6 +722,9 @@ begin
 end;
 
 
+{$I AuxCases.inc}
+
+
 procedure Draw(aProc: TKMDrawProc; aMode: TKMDrawMode; out aPixels: TKMPixels);
 var
   error: Cardinal;
@@ -852,6 +862,11 @@ begin
   Check('Shapes', DrawShapes);
   Check('Order', DrawOrder);
   Check('Own VBO', DrawOwnVBO);
+  // Same differences of the drivers as for the lines above, most of the ends here are between pixels
+  Check('Aux', DrawAux, ROUNDING, 60);
+  Check('Aux terrain', DrawAuxTerrain, ROUNDING, 180);
+  Check('Aux scene', DrawAuxScene, 80, 300);
+  Check('Passability', DrawPassability, ROUNDING, 130);
   CheckNesting;
 end;
 
@@ -942,6 +957,7 @@ begin
       raise Exception.Create('Can''t draw to a texture');
 
     MakeTextures;
+    MakeTerrain;
 
     if isBenchmark then
       BenchmarkAll
