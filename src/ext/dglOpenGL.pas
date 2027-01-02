@@ -12905,6 +12905,13 @@ const
 
 function InitOpenGL(LibName: String = OPENGL_LIBNAME; GLULibName: String = GLU_LIBNAME): Boolean;
 
+// KaM Remake: when the context was created by other library (f.e. SDL2), let it find the functions of OpenGL and OpenGL ES.
+// InitOpenGL is not needed then
+type
+  TdglCustomGetProcAddress = function(const ProcName: PAnsiChar): Pointer; cdecl;
+var
+  dglCustomGetProcAddress: TdglCustomGetProcAddress = nil;
+
 function dglGetProcAddress(ProcName: PAnsiChar; LibHandle: Pointer = nil {$IFDEF DGL_LINUX}; ForceDLSym: Boolean = False{$ENDIF}): Pointer;
 function dglCheckExtension(Extension: AnsiString): Boolean;
 
@@ -13195,6 +13202,12 @@ end;
 
 function dglGetProcAddress(ProcName: PAnsiChar; LibHandle: Pointer = nil {$IFDEF DGL_LINUX}; ForceDLSym: Boolean = False {$ENDIF}): Pointer;
 begin
+  if (LibHandle = nil) and Assigned(dglCustomGetProcAddress) then
+  begin
+    Result := dglCustomGetProcAddress(ProcName);
+    Exit;
+  end;
+
   if LibHandle = nil then
     LibHandle := GL_LibHandle;
 

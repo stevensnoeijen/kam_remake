@@ -483,10 +483,13 @@
         <DCCReference Include="src\KM_Projectiles.pas"/>
         <DCCReference Include="src\render\KM_Render.pas"/>
         <DCCReference Include="src\render\KM_RenderAux.pas"/>
+        <DCCReference Include="src\render\KM_RenderBatch.pas"/>
         <DCCReference Include="src\render\KM_RenderControl.pas"/>
         <DCCReference Include="src\render\KM_RenderDebug.pas"/>
         <DCCReference Include="src\render\KM_RenderGameAux.pas"/>
+        <DCCReference Include="src\render\KM_RenderMatrix.pas"/>
         <DCCReference Include="src\render\KM_RenderPool.pas"/>
+        <DCCReference Include="src\render\KM_RenderShaders.pas"/>
         <DCCReference Include="src\render\KM_RenderTerrain.pas"/>
         <DCCReference Include="src\render\KM_RenderTypes.pas"/>
         <DCCReference Include="src\render\KM_RenderQuery.pas"/>

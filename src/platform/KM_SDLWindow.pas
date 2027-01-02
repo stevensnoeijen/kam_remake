@@ -1,6 +1,6 @@
 unit KM_SDLWindow;
 {$I KaM_Remake.inc}
-// SDL2 window with an OpenGL context. Platform-neutral, used by the SDL2 build instead of the LCL form
+// SDL2 window with an OpenGL or OpenGL ES (option --gles) context. Platform-neutral, used by the SDL2 build instead of the LCL form
 interface
 uses
   Types,
@@ -12,7 +12,11 @@ type
   private
     fWindow: PSDL_Window;
     fContext: TSDL_GLContext;
+    fGLESVersion: Integer; // Major version of OpenGL ES to create the context for, 0 for the desktop OpenGL
+    fGLESFallbackReason: string; // Why there is no OpenGL ES 3, empty if there is
     procedure SetContextAttributes;
+    procedure CreateWindow;
+    procedure FallBackToGLES2(const aWhat: string);
     function HasFlag(aFlag: TSDL_WindowFlags): Boolean;
     function GetWidth: Integer;
     function GetHeight: Integer;
@@ -61,6 +65,22 @@ uses
   KM_CommonExceptions, KM_Defaults, KM_Log;
 
 
+// --gles=2 or --gles=3 from the command line, --gles is the latter
+function ReadGLESVersion: Integer;
+var
+  I: Integer;
+begin
+  Result := {$IFDEF ANDROID} 3 {$ELSE} 0 {$ENDIF};
+
+  for I := 1 to ParamCount do
+    if (ParamStr(I) = '--gles') or (ParamStr(I) = '--gles=3') then
+      Result := 3
+    else
+    if ParamStr(I) = '--gles=2' then
+      Result := 2;
+end;
+
+
 // Some displays (f.e. virtual ones) do not report their refresh rate, SDL returns 0 for them
 function SDLGetRefreshRate(const aMode: TSDL_DisplayMode): Integer;
 const
@@ -104,15 +124,23 @@ constructor TKMSDLWindow.Create;
 begin
   inherited;
 
-  // Pixel format of the window depends on those, so they have to be set in advance
-  SetContextAttributes;
+  fGLESVersion := ReadGLESVersion;
 
   // SDL would minimize the fullscreen window on any loss of focus. Window managers can take the focus away for a moment
   // while the window goes fullscreen, so it would get minimized right away. See TKMSDLApplication.MinimizeInactive
   SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, '0');
 
-  fWindow := SDL_CreateWindow('KaM Remake', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, MENU_DESIGN_X, MENU_DESIGN_Y,
-                              SDL_WINDOW_OPENGL or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN);
+  // Pixel format of the window depends on those, so they have to be set in advance
+  SetContextAttributes;
+  CreateWindow;
+
+  // With EGL (always the case on Android) it is the window that can't be created when the driver has no OpenGL ES 3.
+  // With GLX that fails later, on creating the context
+  if (fWindow = nil) and (fGLESVersion > 2) then
+  begin
+    FallBackToGLES2('window');
+    CreateWindow;
+  end;
   if fWindow = nil then
     raise EGameInitError.Create('Can''t create the game window: ' + SDL_GetError);
 
@@ -134,13 +162,36 @@ end;
 
 procedure TKMSDLWindow.SetContextAttributes;
 begin
-  // Renderer still uses fixed-function OpenGL, hence the compatibility profile
-  // GLES port only has to request SDL_GL_CONTEXT_PROFILE_ES and its version here instead
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+  if fGLESVersion > 0 then
+  begin
+    // Drivers are free to give a newer version, since they are backward compatible
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, fGLESVersion);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+  end
+  else
+    // Some of the renderers still use fixed-function OpenGL, hence the compatibility profile
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
 
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+end;
+
+
+procedure TKMSDLWindow.CreateWindow;
+begin
+  fWindow := SDL_CreateWindow('KaM Remake', SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, MENU_DESIGN_X, MENU_DESIGN_Y,
+                              SDL_WINDOW_OPENGL or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN);
+end;
+
+
+procedure TKMSDLWindow.FallBackToGLES2(const aWhat: string);
+begin
+  // Window is created before the log is, so it can't be written there yet
+  fGLESFallbackReason := 'Can''t create the OpenGL ES 3 ' + aWhat + ', trying OpenGL ES 2: ' + SDL_GetError;
+  fGLESVersion := 2;
+  SetContextAttributes;
 end;
 
 
@@ -150,12 +201,18 @@ begin
   if fContext <> nil then Exit;
 
   fContext := SDL_GL_CreateContext(fWindow);
+  if (fContext = nil) and (fGLESVersion > 2) then
+  begin
+    FallBackToGLES2('context');
+    fContext := SDL_GL_CreateContext(fWindow);
+  end;
+  if fGLESFallbackReason <> '' then
+    gLog.AddTime(fGLESFallbackReason);
   if fContext = nil then
     raise EGameInitError.Create('Can''t create the OpenGL context: ' + SDL_GetError);
 
-  if not InitOpenGL then
-    raise EGameInitError.Create('Can''t load the OpenGL library');
-
+  // OpenGL ES has its own library, SDL knows which one is in use
+  dglCustomGetProcAddress := SDL_GL_GetProcAddress;
   ReadExtensions;
   ReadImplementationProperties;
 end;

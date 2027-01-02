@@ -21,6 +21,8 @@ type
     fLastBindedTextureId: Cardinal;
     fMaxTextureSize: Cardinal; // Max supported texture size by video adapter
     fMaxViewportDim: Cardinal; // Max Viewport Dimensions, which could be used for FBO render
+    fIsGLES: Boolean; // Context is OpenGL ES, there is no fixed-function pipeline
+    fMaskTextures: array of Boolean; // By texture Id
   private
     // Flag, True when FBO is inited. We don't need to init FBO for every run, since its only used in SaveMapToImageFile feature
     fFBOInited: Boolean;
@@ -50,13 +52,14 @@ type
     class procedure DeleteTexture(aTex: GLUint);
     class procedure UpdateTexture(aTexture: GLuint; DestX, DestY: Word; Mode: TKMTexFormat; const Data: Pointer);
     class procedure BindTexture(aTexId: Cardinal);
+    class function IsMaskTexture(aTexId: Cardinal): Boolean; // Has only alpha channel (tfAlpha8)
 
+    class property IsGLES: Boolean read fIsGLES;
     class property MaxTextureSize: Cardinal read GetMaxTexSize;
     class property MaxViewportDim: Cardinal read GetMaxViewportDim;
 
     property MaxFBOSize: Cardinal read GetMaxFBOSize;
     property RendererVersion: UnicodeString read fOpenGL_Version;
-    function IsOldGLVersion: Boolean;
     procedure Resize(aWidth, aHeight: Integer);
 
     procedure ReadRenderedToScreenPixels(var aWidth, aHeight: Integer; var aPixelData: TKMCardinalArray);
@@ -81,6 +84,7 @@ implementation
 uses
   SysUtils, Math,
   KromOGLUtils, KromUtils,
+  KM_RenderBatch, KM_RenderMatrix, KM_RenderShaders,
   KM_Log, KM_Defaults, KM_IoPNG, KM_CommonClasses;
 
 const
@@ -106,6 +110,11 @@ begin
 
     fRenderControl.CreateRenderContext;
 
+    fOpenGL_Vendor   := UnicodeString(glGetString(GL_VENDOR));   gLog.AddNoTime('OpenGL Vendor: '   + fOpenGL_Vendor);
+    fOpenGL_Renderer := UnicodeString(glGetString(GL_RENDERER)); gLog.AddNoTime('OpenGL Renderer: ' + fOpenGL_Renderer);
+    fOpenGL_Version  := UnicodeString(glGetString(GL_VERSION));  gLog.AddNoTime('OpenGL Version: '  + fOpenGL_Version);
+    fIsGLES := Pos('OpenGL ES', fOpenGL_Version) = 1;
+
     fMaxTextureSize := GetMaxTexSize;
     gLog.AddTime('GL_MAX_TEXTURE_SIZE = ' + IntToStr(fMaxTextureSize));
     fMaxViewportDim := GetMaxViewportDim;
@@ -114,21 +123,27 @@ begin
     glClearColor(0, 0, 0, 0); 	   //Background
     glClearStencil(0);
     glDepthFunc(GL_LEQUAL);
-    glShadeModel(GL_SMOOTH);                 //Enables Smooth Color Shading
-    glPolygonMode(GL_FRONT, GL_FILL);
-    glEnable(GL_NORMALIZE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); //Set alpha mode
-    glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-    glEnable(GL_COLOR_MATERIAL);                 //Enable Materials
-    glEnable(GL_TEXTURE_2D);                     // Enable Texture Mapping
-    glDisable(GL_LIGHTING); //We don't need it
     //glEnable(GL_CULL_FACE);
     //glCullFace(GL_FRONT);
 
-    fOpenGL_Vendor   := UnicodeString(glGetString(GL_VENDOR));   gLog.AddNoTime('OpenGL Vendor: '   + fOpenGL_Vendor);
-    fOpenGL_Renderer := UnicodeString(glGetString(GL_RENDERER)); gLog.AddNoTime('OpenGL Renderer: ' + fOpenGL_Renderer);
-    fOpenGL_Version  := UnicodeString(glGetString(GL_VERSION));  gLog.AddNoTime('OpenGL Version: '  + fOpenGL_Version);
+    // Fixed-function state
+    if not fIsGLES then
+    begin
+      glShadeModel(GL_SMOOTH);                 //Enables Smooth Color Shading
+      glPolygonMode(GL_FRONT, GL_FILL);
+      glEnable(GL_NORMALIZE);
+      glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
+      glEnable(GL_COLOR_MATERIAL);                 //Enable Materials
+      glEnable(GL_TEXTURE_2D);                     // Enable Texture Mapping
+      glDisable(GL_LIGHTING); //We don't need it
+    end;
+
+    // Some of the renderers still use glBegin/glEnd and the matrix stack, but there are none of those in GLES
+    gRenderShaders := TKMRenderShaders.Create(fIsGLES);
+    gRenderMatrix := TKMRenderMatrix.Create(not fIsGLES);
+    gRenderBatch := TKMRenderBatch.Create(not fIsGLES);
 
     SetupVSync(aVSync);
 
@@ -142,6 +157,10 @@ destructor TKMRender.Destroy;
 begin
   if not fBlind then
   begin
+    FreeAndNil(gRenderBatch);
+    FreeAndNil(gRenderMatrix);
+    FreeAndNil(gRenderShaders);
+
     fRenderControl.DestroyRenderContext;
     fQuery.Free;
 
@@ -176,13 +195,25 @@ end;
 //Do not bind same texture again, it can drastically change render performance
 //F.e. on an average Map (Cube 256x256) when full map is shown in viewport
 //there are only ~10k new texture binds, when all other ~30k binds can be skipped
+//
+//Batched primitives bind their textures themselves (see TKMRenderBatch.UseTexture), so this one is for the direct drawing.
+//Hence draw everything that comes before it
 class procedure TKMRender.BindTexture(aTexId: Cardinal);
 begin
+  if gRenderBatch <> nil then
+    gRenderBatch.Flush;
+
   if aTexId <> fLastBindedTextureId then
   begin
     glBindTexture(GL_TEXTURE_2D, aTexId);
     fLastBindedTextureId := aTexId;
   end;
+end;
+
+
+class function TKMRender.IsMaskTexture(aTexId: Cardinal): Boolean;
+begin
+  Result := (aTexId < Cardinal(Length(fMaskTextures))) and fMaskTextures[aTexId];
 end;
 
 
@@ -192,6 +223,7 @@ begin
 
   fScreenX := max(aWidth, 1);
   fScreenY := max(aHeight, 1);
+  gRenderBatch.SetViewport(fScreenX, fScreenY);
   glViewport(0, 0, fScreenX, fScreenY);
 end;
 
@@ -200,21 +232,22 @@ procedure TKMRender.SetRenderMode(aRenderMode: TKMRenderMode);
 begin
   if fBlind then Exit;
 
-  glMatrixMode(GL_PROJECTION); //Change Matrix Mode to Projection
-  glLoadIdentity; //Reset View
+  // Batched primitives need the projection they were made for
+  gRenderBatch.Flush;
 
   //In 2D mode we use Z-test to clip terrain shadows behind mountains
   //1 unit for each tile strip. 512 means we can handle up to 512x512 maps
   case aRenderMode of
-    rm2D: glOrtho(0, fScreenX, fScreenY, 0, -100, 100);
-    rm3D: gluPerspective(80, -fScreenX/fScreenY, 0.1, 5000);
+    rm2D: gRenderMatrix.SetProjection(TKMMatrix4f.Ortho(0, fScreenX, fScreenY, 0, -100, 100));
+    rm3D: gRenderMatrix.SetProjection(TKMMatrix4f.Perspective(80, -fScreenX/fScreenY, 0.1, 5000));
   end;
-  glMatrixMode(GL_MODELVIEW); //Return to the modelview matrix
-  glLoadIdentity; //Reset View
+  gRenderMatrix.LoadIdentity; //Reset View
 end;
 
 
 class function TKMRender.GenerateTextureCommon(aMinFilter, aMagFilter: TKMFilterType): GLuint;
+const
+  CLAMP_MODE: array [Boolean] of GLint = (GL_CLAMP, GL_CLAMP_TO_EDGE);
 var
   texture: GLuint;
 begin
@@ -225,7 +258,8 @@ begin
   BindTexture(texture);
 
   {Enable color blending into texture}
-  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+  if not fIsGLES then
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
   //GL_MODULATE is our choice
   //GL_REPLACE is also available since version 1.1
   //can't use GL_REPLACE cos it disallows blending of texture with custom color (e.g. trees in FOW)
@@ -233,11 +267,12 @@ begin
   {Use nearest filter to keep original KaM grainy look}
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, TEX_FILTER[aMinFilter]);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, TEX_FILTER[aMagFilter]);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+  if not fIsGLES then // It is not in GLES2, but matters only for textures with mipmaps
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
 
   {Clamping UVs solves edge artifacts}
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, CLAMP_MODE[fIsGLES]);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, CLAMP_MODE[fIsGLES]);
   Result := texture;
 end;
 
@@ -252,6 +287,9 @@ end;
 
 class procedure TKMRender.DeleteTexture(aTex: GLUint);
 begin
+  if gRenderBatch <> nil then
+    gRenderBatch.Flush;
+
   glDeleteTextures(1, @aTex);
 end;
 
@@ -284,6 +322,27 @@ end;
 
 //Update texture with TCardinalArray
 class procedure TKMRender.UpdateTexture(aTexture: GLuint; DestX, DestY: Word; Mode: TKMTexFormat; const Data: Pointer);
+
+  // GLES does not convert between pixel formats, it needs the alpha channel alone
+  procedure UploadAlpha;
+  var
+    I: Integer;
+    src: PCardinal;
+    alpha: array of Byte;
+  begin
+    SetLength(alpha, DestX * DestY);
+    src := Data;
+    for I := 0 to High(alpha) do
+    begin
+      alpha[I] := src^ shr 24;
+      Inc(src);
+    end;
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, DestX, DestY, 0, GL_ALPHA, GL_UNSIGNED_BYTE, @alpha[0]);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4); // Default value
+  end;
+
 begin
   if not Assigned(glTexImage2D) then Exit;
 
@@ -292,26 +351,30 @@ begin
 
   BindTexture(aTexture);
 
+  // Remember the type, since shaders have to know it
+  if aTexture >= Cardinal(Length(fMaskTextures)) then
+    SetLength(fMaskTextures, aTexture + 64);
+  fMaskTextures[aTexture] := Mode = tfAlpha8;
+
   //GL_ALPHA   (0-0-0-8 bit) - 
   //GL_RGB5_A1 (5-5-5-1 bit) - 
   //GL_RGBA    (8-8-8-8 bit) - allows fuzzy shadows
   //Figures are before trimming - only ratio matters
   case Mode of
     //Base layer
-    tfRGB5A1:  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data);
+    tfRGB5A1:  if fIsGLES and not GL_VERSION_3_0 then
+                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data)
+               else
+                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data);
     //Base layer with alpha channel for shadows
     tfRGBA8:   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data);
     //Team color layer (4 bit would be okay), but house construction steps need 8bit resolution
-    tfAlpha8:  glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA,  DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data);
+    tfAlpha8:  if fIsGLES then
+                 UploadAlpha
+               else
+                 glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA,  DestX, DestY, 0, GL_RGBA, GL_UNSIGNED_BYTE, Data);
   end;
   BindTexture(0);
-end;
-
-
-//1.4 is considered to be our minimal requirement
-function TKMRender.IsOldGLVersion: Boolean;
-begin
-  Result := not fBlind and not GL_VERSION_1_4;
 end;
 
 
@@ -367,6 +430,8 @@ procedure TKMRender.BeginFrame;
 begin
   if fBlind then Exit;
 
+  gRenderBatch.Reset;
+
   if SAVE_MAP_TO_FBO_RENDER then
   begin
     if not fFBOInited then
@@ -393,7 +458,7 @@ begin
 
   BindTexture(0); // We have to reset texture to default (0), because it could be bind to any other texture (atlas)
 
-  glLoadIdentity;
+  gRenderMatrix.LoadIdentity;
   glBlendFunc(GL_DST_COLOR, GL_ONE);
   glColor4f(aValue/20, aValue/20, aValue/20, aValue/20);
   glBegin(GL_QUADS);
@@ -408,6 +473,7 @@ procedure TKMRender.EndFrame;
 begin
   if fBlind then Exit;
 
+  gRenderBatch.Flush;
   glFinish;
   fRenderControl.SwapBuffers;
 end;

@@ -68,7 +68,6 @@ type
     fVtxTilesFowShd: GLUint;
     fIndTilesFowShd: GLUint;
     fTileUVLookup: array [0..TILES_CNT-1, 0..3] of TKMUVRect;
-    fLastBindVBOArrayType: TKMVBOArrayType;
     fVBONeedsFlush: array [TKMVBOArrayType] of Boolean;
     fVBOLastClipRect: TKMRect;
     fVBOLastGameTick: Cardinal;
@@ -395,8 +394,6 @@ begin
   fVBOLastClipRect := fClipRect;
   fVBOLastGameTick := gGameParams.Tick;
   fVBOLastFOW := aFOW;
-
-  fLastBindVBOArrayType := vatNone;
 
   if aFOW is TKMFogOfWar then
     fog := @TKMFogOfWar(aFOW).Revelation
@@ -1179,8 +1176,6 @@ end;
 
 procedure TKMRenderTerrain.BindVBOArray(aVBOArrayType: TKMVBOArrayType);
 begin
-  if fLastBindVBOArrayType = aVBOArrayType then Exit; // Do not to rebind for same tyle type
-
   case aVBOArrayType of
     vatTile:       if fTilesVtxCount > 0 then
                     begin
@@ -1231,7 +1226,6 @@ begin
                       end;
                     end else Exit;
   end;
-  fLastBindVBOArrayType := aVBOArrayType;
 end;
 
 

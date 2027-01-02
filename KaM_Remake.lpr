@@ -332,10 +332,13 @@ uses
 
   KM_Render in 'src\render\KM_Render.pas',
   KM_RenderAux in 'src\render\KM_RenderAux.pas',
+  KM_RenderBatch in 'src\render\KM_RenderBatch.pas',
   KM_RenderControl in 'src\render\KM_RenderControl.pas',
   KM_RenderDebug in 'src\render\KM_RenderDebug.pas',
   KM_RenderGameAux in 'src\render\KM_RenderGameAux.pas',
+  KM_RenderMatrix in 'src\render\KM_RenderMatrix.pas',
   KM_RenderPool in 'src\render\KM_RenderPool.pas',
+  KM_RenderShaders in 'src\render\KM_RenderShaders.pas',
   KM_RenderTerrain in 'src\render\KM_RenderTerrain.pas',
   KM_RenderTypes in 'src\render\KM_RenderTypes.pas',
   KM_RenderQuery in 'src\render\KM_RenderQuery.pas',

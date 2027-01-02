@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General>
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False"/>
+        <MainUnitHasTitleStatement Value="False"/>
+      </Flags>
+      <SessionStorage Value="InProjectDir"/>
+    </General>
+    <BuildModes Count="1">
+      <Item1 Name="Default" Default="True"/>
+    </BuildModes>
+    <!-- Paths and defines are those of the SDL2 build mode of KaM_Remake.lpi -->
+    <RequiredPackages Count="1">
+      <Item1>
+        <PackageName Value="LCL"/>
+      </Item1>
+    </RequiredPackages>
+    <Units Count="1">
+      <Unit0>
+        <Filename Value="RenderTest.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit0>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target>
+      <Filename Value="../../lib/rendertest/RenderTest"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="../../src;../..;../../src/ext;../../src/ext/SDL2;../../src/ext/BGRABitmap"/>
+      <OtherUnitFiles Value="../../src/platform/lcl;../../src/platform;../../src/ext/SDL2;../../src/controls;../../src/forms;../../src/game/gip;../../src/game/misc;../../src/game/notifications;../../src/gui/pages_common;../../src/maped;../../src/media;../../src/minimap;../../src/mission;../../src/perflog;../../src/settings;../../src/utils/algorithms;../../src/utils/io;../../src;../../src/ext;../../src/ext/LNet;../../src/ext/LNet/sys;../../src/ext/BGRABitmap;../../src/ext/pascalscript_submodule/Source;../../src/ext/OggVorbis;../../src/ext/LazarusOpenGL;../../src/ai;../../src/ai/newAI;../../src/common;../../src/game;../../src/gui/pages_game;../../src/gui/pages_maped;../../src/gui/pages_maped/menu;../../src/gui/pages_maped/player;../../src/gui/pages_maped/mission;../../src/gui/pages_maped/terrain;../../src/gui/pages_maped/town;../../src/gui/pages_menu;../../src/hands;../../src/houses;../../src/gui;../../src/missionscript;../../src/navmesh;../../src/net;../../src/net/http;../../src/net/other;../../src/pathfinding;../../src/render;../../src/res;../../src/scripting;../../src/terrain;../../src/units/actions;../../src/units;../../src/units/tasks;../../src/utils;../../src/utils/method_parser"/>
+      <UnitOutputDirectory Value="../../lib/rendertest"/>
+    </SearchPaths>
+    <Parsing>
+      <SyntaxOptions>
+        <SyntaxMode Value="Delphi"/>
+        <IncludeAssertionCode Value="True"/>
+      </SyntaxOptions>
+    </Parsing>
+    <CodeGeneration>
+      <Checks>
+        <IOChecks Value="True"/>
+        <RangeChecks Value="True"/>
+        <OverflowChecks Value="True"/>
+      </Checks>
+    </CodeGeneration>
+    <Other>
+      <CustomOptions Value="-dBorland -dVer150 -dDelphi7 -dCompiler6_Up -dPUREPASCAL -dUSE_SDL2"/>
+    </Other>
+  </CompilerOptions>
+</CONFIG>
