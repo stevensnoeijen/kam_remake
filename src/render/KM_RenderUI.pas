@@ -35,6 +35,7 @@ type
     {$ENDIF}
     class procedure ApplyClipX (X1,X2: SmallInt);
     class procedure ApplyClipY (Y1,Y2: SmallInt);
+    class procedure WriteBarShadow(aWidth, aHeight: SmallInt);
   public
     class procedure SetupClipX (X1,X2: SmallInt);
     class procedure SetupClipY (Y1,Y2: SmallInt);
@@ -58,9 +59,9 @@ type
       aColor: TColor4; aLineWidth: Byte);
     class procedure WriteOutline   (aLeft, aTop, aWidth, aHeight, aLineWidth: SmallInt; Col: TColor4);
     class procedure WriteShape     (aLeft, aTop, aWidth, aHeight: SmallInt; Col: TColor4; Outline: TColor4 = $00000000);
-    class procedure WritePolyShape (aPoints: TKMPointArray; aColor: TColor4; aPattern: Word = $FFFF); overload;
-    class procedure WritePolyShape (aPoints: TKMPointFArray; aColor: TColor4; aPattern: Word = $FFFF); overload;
-//    class procedure WritePolyShape (aPoints: TKMPointFArray; aColor: TKMColor4f; aPattern: Word = $FFFF); overload;
+    class procedure WritePolyShape (aPoints: TKMPointArray; aColor: TColor4); overload;
+    class procedure WritePolyShape (aPoints: TKMPointFArray; aColor: TColor4); overload;
+//    class procedure WritePolyShape (aPoints: TKMPointFArray; aColor: TKMColor4f); overload;
     class procedure WriteLine      (aFromX, aFromY, aToX, aToY: Single; aCol: TColor4; aPattern: Word = $FFFF; aLineWidth: Integer = -1);
     class procedure WriteText      (aLeft, aTop, aWidth: SmallInt; aText: UnicodeString; aFont: TKMFont; aAlign: TKMTextAlign;
       aColor: TColor4 = $FFFFFFFF; aIgnoreMarkup: Boolean = False; aShowMarkup: Boolean = False;
@@ -76,46 +77,20 @@ implementation
 uses
   Math, StrUtils, SysUtils,
   dglOpenGL,
-  KM_Render, KM_RenderBatch, KM_RenderMatrix,
+  KM_RenderBatch, KM_RenderMatrix,
   KM_Resource, KM_ResSprites;
 
 
 { TKMRenderUI }
-//X axis uses planes 0,1 and Y axis uses planes 2,3, so that they don't interfere when both axis are
-//clipped from both sides
 class procedure TKMRenderUI.ApplyClipX(X1,X2: SmallInt);
-var
-  cp: array[0..3] of Double; //Function uses 8byte floats //ClipPlane X+Y+Z=-D
 begin
   gRenderBatch.SetClipX(X1, X2);
-  if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
-
-  gRenderBatch.Flush; //Primitives collected so far must not be clipped by the new planes
-  glEnable(GL_CLIP_PLANE0);
-  glEnable(GL_CLIP_PLANE1);
-  FillChar(cp, SizeOf(cp), 0);
-  cp[0] := 1; cp[3] := -X1; //Upper edge
-  glClipPlane(GL_CLIP_PLANE0, @cp);
-  cp[0] := -1; cp[3] := X2; //Lower edge
-  glClipPlane(GL_CLIP_PLANE1, @cp);
 end;
 
 
 class procedure TKMRenderUI.ApplyClipY(Y1,Y2: SmallInt);
-var
-  cp: array[0..3] of Double; //Function uses 8byte floats //ClipPlane X+Y+Z=-D
 begin
   gRenderBatch.SetClipY(Y1, Y2);
-  if TKMRender.IsGLES then Exit; //Clip planes are only for those primitives that are not batched yet
-
-  gRenderBatch.Flush; //Primitives collected so far must not be clipped by the new planes
-  glEnable(GL_CLIP_PLANE2);
-  glEnable(GL_CLIP_PLANE3);
-  FillChar(cp, SizeOf(cp), 0);
-  cp[1] := 1; cp[3] := -Y1; //Upper edge
-  glClipPlane(GL_CLIP_PLANE2, @cp);
-  cp[1] := -1; cp[3] := Y2; //Lower edge
-  glClipPlane(GL_CLIP_PLANE3, @cp);
 end;
 
 
@@ -155,25 +130,15 @@ begin
 end;
 
 
-//Separate release of clipping planes
+//Separate release of clipping along each axis
 class procedure TKMRenderUI.ReleaseClipX;
-
-  procedure ReleaseX;
-  begin
-    gRenderBatch.ReleaseClipX;
-    if TKMRender.IsGLES then Exit;
-
-    glDisable(GL_CLIP_PLANE0);
-    glDisable(GL_CLIP_PLANE1);
-  end;
-
 var
   P: TKMRangeInt;
 begin
   {$IFDEF WDC}
   if fClipXStack.Count <> 0 then
   begin
-    ReleaseX;
+    gRenderBatch.ReleaseClipX;
     fClipXStack.Pop;
     if fClipXStack.Count <> 0 then
     begin
@@ -182,29 +147,19 @@ begin
     end;
   end else
   {$ENDIF}
-    ReleaseX;
+    gRenderBatch.ReleaseClipX;
 end;
 
 
-//Separate release of clipping planes
+//Separate release of clipping along each axis
 class procedure TKMRenderUI.ReleaseClipY;
-
-  procedure ReleaseY;
-  begin
-    gRenderBatch.ReleaseClipY;
-    if TKMRender.IsGLES then Exit;
-
-    glDisable(GL_CLIP_PLANE2);
-    glDisable(GL_CLIP_PLANE3);
-  end;
-
 var
   P: TKMRangeInt;
 begin
   {$IFDEF WDC}
   if fClipYStack.Count <> 0 then
   begin
-    ReleaseY;
+    gRenderBatch.ReleaseClipY;
     fClipYStack.Pop;
     if fClipYStack.Count <> 0 then
     begin
@@ -213,7 +168,7 @@ begin
     end;
   end else
   {$ENDIF}
-    ReleaseY;
+    gRenderBatch.ReleaseClipY;
 end;
 
 
@@ -262,17 +217,12 @@ begin
     gRenderMatrix.Translate(aLeft, aTop);
 
       //Background
-      glColor4f(1, 1, 1, 1);
-      TKMRender.BindTexture(gGFXData[backRX, backID].Tex.TexID);
-      glBegin(GL_QUADS);
-        glTexCoord2f(A.x,A.y); glVertex2f(0,0);
-        glTexCoord2f(B.x,A.y); glVertex2f(aWidth,0);
-        glTexCoord2f(B.x,B.y); glVertex2f(aWidth,aHeight);
-        glTexCoord2f(A.x,B.y); glVertex2f(0,aHeight);
-      glEnd;
+      gRenderBatch.UseTexture(gGFXData[backRX, backID].Tex.TexID);
+      gRenderBatch.Color(icWhite);
+      gRenderBatch.TextureRect(0, 0, aWidth, aHeight, A.X, A.Y, B.X, B.Y);
 
       //Render beveled edges
-      TKMRender.BindTexture(0);
+      gRenderBatch.UseFlat;
 
       c1 := 1 - down;
       c2 := down;
@@ -284,42 +234,27 @@ begin
         gRenderMatrix.Scale(aWidth, aHeight, 0);
         insetX := chamfer / aWidth;
         insetY := chamfer / aHeight;
-        glBegin(GL_QUADS);
-          glColor4f(c1,c1,c1,0.7); glkQuad(0, 0, 1,        0,        1-insetX, 0+insetY, 0+insetX, 0+insetY);
-          glColor4f(c1,c1,c1,0.6); glkQuad(0, 0, 0+insetX, 0+insetY, 0+insetX, 1-insetY, 0,        1       );
-          glColor4f(c2,c2,c2,0.5); glkQuad(1, 0, 1,        1,        1-insetX, 1-insetY, 1-insetX, 0+insetY);
-          glColor4f(c2,c2,c2,0.4); glkQuad(0, 1, 0+insetX, 1-insetY, 1-insetX, 1-insetY, 1,        1       );
-        glEnd;
+        gRenderBatch.BeginPrimitive(prQuads);
+          gRenderBatch.Color(c1, c1, c1, 0.7); gRenderBatch.VertexQuad(0, 0, 1,        0,        1-insetX, 0+insetY, 0+insetX, 0+insetY);
+          gRenderBatch.Color(c1, c1, c1, 0.6); gRenderBatch.VertexQuad(0, 0, 0+insetX, 0+insetY, 0+insetX, 1-insetY, 0,        1       );
+          gRenderBatch.Color(c2, c2, c2, 0.5); gRenderBatch.VertexQuad(1, 0, 1,        1,        1-insetX, 1-insetY, 1-insetX, 0+insetY);
+          gRenderBatch.Color(c2, c2, c2, 0.4); gRenderBatch.VertexQuad(0, 1, 0+insetX, 1-insetY, 1-insetX, 1-insetY, 1,        1       );
+        gRenderBatch.EndPrimitive;
       finally
         gRenderMatrix.Pop;
       end;
 
     //Render a pic ontop
     if aID <> 0 then
-    begin
-      glColor4f(1, 1, 1, 1);
       WritePicture(down, down, aWidth, aHeight, [], aRX, aID, aImageEnabled, aFlagColor);
-    end;
-
-    TKMRender.BindTexture(0);
 
     //Render MouseOver highlight
     if bsOver in aState then
-    begin
-      glColor4f(1, 1, 1, 0.15);
-      glBegin(GL_QUADS);
-        glkRect(0, 0, aWidth, aHeight);
-      glEnd;
-    end;
+      gRenderBatch.FillRect(0, 0, aWidth, aHeight, $26FFFFFF);
 
     //Render darklight when Disabled
     if bsDisabled in aState then
-    begin
-      glColor4f(0, 0, 0, 0.5);
-      glBegin(GL_QUADS);
-        glkRect(0, 0, aWidth, aHeight);
-      glEnd;
-    end;
+      gRenderBatch.FillRect(0, 0, aWidth, aHeight, $80000000);
   finally
     gRenderMatrix.Pop;
   end;
@@ -338,42 +273,64 @@ class procedure TKMRenderUI.WriteBevel(aLeft, aTop, aWidth, aHeight: SmallInt; c
 begin
   if (aWidth < 0) or (aHeight < 0) then Exit;
 
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushMatrix;
+  gRenderMatrix.Push;
+  gRenderBatch.PushLineState;
   try
-    glTranslatef(aLeft, aTop, 0);
+    gRenderMatrix.Translate(aLeft, aTop);
+    gRenderBatch.LineStateDefault;
 
     //Background
-    glColor4f(aColor.R, aColor.G, aColor.B, aBackAlpha);
-    glBegin(GL_QUADS);
-      glkRect(1, 1, aWidth-1, aHeight-1);
-    glEnd;
+    gRenderBatch.UseFlat;
+    gRenderBatch.Color(aColor.R, aColor.G, aColor.B, aBackAlpha);
+    gRenderBatch.BeginPrimitive(prQuads);
+      gRenderBatch.VertexRect(1, 1, aWidth-1, aHeight-1);
+    gRenderBatch.EndPrimitive;
 
     //2 Thin outlines rendered on top of background to avoid inset calculations
     if aEdgeAlpha > 0 then
     begin
       //Bright edge
-      glBlendFunc(GL_DST_COLOR, GL_ONE);
-      glColor3f(0.75 * aEdgeAlpha, 0.75 * aEdgeAlpha, 0.75 * aEdgeAlpha);
-      glBegin(GL_LINE_STRIP);
-        glVertex2f(aWidth-0.5, 0.5);
-        glVertex2f(aWidth-0.5, aHeight-0.5);
-        glVertex2f(0.5, aHeight-0.5);
-      glEnd;
+      gRenderBatch.BlendFunc(GL_DST_COLOR, GL_ONE);
+      gRenderBatch.Color(0.75 * aEdgeAlpha, 0.75 * aEdgeAlpha, 0.75 * aEdgeAlpha);
+      gRenderBatch.BeginPrimitive(prLineStrip);
+        gRenderBatch.Vertex(aWidth-0.5, 0.5);
+        gRenderBatch.Vertex(aWidth-0.5, aHeight-0.5);
+        gRenderBatch.Vertex(0.5, aHeight-0.5);
+      gRenderBatch.EndPrimitive;
+      gRenderBatch.BlendFuncDefault;
 
       //Dark edge
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      glColor4f(0, 0, 0, aEdgeAlpha);
-      glBegin(GL_LINE_STRIP);
-        glVertex2f(0.5, aHeight-0.5);
-        glVertex2f(0.5, 0.5);
-        glVertex2f(aWidth-0.5, 0.5);
-      glEnd;
+      gRenderBatch.Color(0, 0, 0, aEdgeAlpha);
+      gRenderBatch.BeginPrimitive(prLineStrip);
+        gRenderBatch.Vertex(0.5, aHeight-0.5);
+        gRenderBatch.Vertex(0.5, 0.5);
+        gRenderBatch.Vertex(aWidth-0.5, 0.5);
+      gRenderBatch.EndPrimitive;
     end;
   finally
-    glPopMatrix;
+    gRenderBatch.PopLineState;
+    gRenderMatrix.Pop;
+  end;
+end;
+
+
+//Lines on top and left of the bar
+class procedure TKMRenderUI.WriteBarShadow(aWidth, aHeight: SmallInt);
+begin
+  gRenderBatch.PushLineState;
+  try
+    gRenderBatch.LineStateDefault;
+    gRenderBatch.Color($80000000); //Set semi-transparent black
+    gRenderBatch.BeginPrimitive(prLineStrip); //List vertices, order is important
+      gRenderBatch.Vertex(1.5, aHeight-1.5);
+      gRenderBatch.Vertex(1.5, 1.5);
+      gRenderBatch.Vertex(aWidth-1.5, 1.5);
+      gRenderBatch.Vertex(aWidth-1.5, 2.5);
+      gRenderBatch.Vertex(2.5, 2.5);
+      gRenderBatch.Vertex(2.5, aHeight-1.5);
+    gRenderBatch.EndPrimitive;
+  finally
+    gRenderBatch.PopLineState;
   end;
 end;
 
@@ -383,29 +340,21 @@ class procedure TKMRenderUI.WritePercentBar(aLeft,aTop,aWidth,aHeight: SmallInt;
 var
   barWidth: Word;
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushMatrix;
-  try  glTranslatef(aLeft, aTop, 0);
+  gRenderMatrix.Push;
+  try
+    gRenderMatrix.Translate(aLeft, aTop);
 
     WriteBevel(0, 0, aWidth, aHeight);
 
     //At least 2px wide to show up from under the shadow
     barWidth := Round((aWidth - 2) * aPos) + 2;
-    glColor4ubv(@aMainColor);
-    glBegin(GL_QUADS);
-      glkRect(1, 1, barWidth-1, aHeight-1);
-    glEnd;
+    gRenderBatch.FillRect(1, 1, barWidth-1, aHeight-1, aMainColor);
 
     if (aSeam > 0) then
     begin
       //At least 2px wide to show up from under the shadow
       barWidth := Round((aWidth - 2) * Min(aPos, aSeam)) + 2;
-      glColor4ubv(@aAddColor);
-      glBegin(GL_QUADS);
-        glkRect(1, 1, barWidth-1, aHeight-1);
-      glEnd;
+      gRenderBatch.FillRect(1, 1, barWidth-1, aHeight-1, aAddColor);
 
       //Skip the seam if it matches high border
       if (aSeam < 1) then
@@ -413,17 +362,9 @@ begin
     end;
 
     //Draw shadow on top and left of the bar, just like real one
-    glColor4f(0,0,0,0.5); //Set semi-transparent black
-    glBegin(GL_LINE_STRIP); //List vertices, order is important
-      glVertex2f(1.5,aHeight-1.5);
-      glVertex2f(1.5,1.5);
-      glVertex2f(aWidth-1.5,1.5);
-      glVertex2f(aWidth-1.5,2.5);
-      glVertex2f(2.5,2.5);
-      glVertex2f(2.5,aHeight-1.5);
-    glEnd;
+    WriteBarShadow(aWidth, aHeight);
   finally
-    glPopMatrix;
+    gRenderMatrix.Pop;
   end;
 end;
 
@@ -450,12 +391,9 @@ var
   PTPos, pos: Word;
   mark: Integer;
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushMatrix;
+  gRenderMatrix.Push;
   try
-    glTranslatef(aLeft, aTop, 0);
+    gRenderMatrix.Translate(aLeft, aTop);
 
     WriteBevel(0, 0, aWidth, aHeight);
 
@@ -464,24 +402,15 @@ begin
 
     if aPos < aPeacetime then
     begin
-      glColor4ubv(@BAR_COLOR_GREEN);
-      glBegin(GL_QUADS);
-        glkRect(1, 1, pos - 1, aHeight - 1);
-      glEnd;
+      gRenderBatch.FillRect(1, 1, pos - 1, aHeight - 1, BAR_COLOR_GREEN);
 
       WriteWideLine(PTPos, icCyan);
     end
     else
     begin
-      glColor4ubv(@BAR_COLOR_GREEN);
-      glBegin(GL_QUADS);
-        glkRect(1, 1, PTPos, aHeight - 1);
-      glEnd;
+      gRenderBatch.FillRect(1, 1, PTPos, aHeight - 1, BAR_COLOR_GREEN);
 
-      glColor4ubv(@BAR_COLOR_BLUE);
-      glBegin(GL_QUADS);
-        glkRect(PTPos, 1, pos - 1, aHeight - 1);
-      glEnd;
+      gRenderBatch.FillRect(PTPos, 1, pos - 1, aHeight - 1, BAR_COLOR_BLUE);
     end;
 
     for mark in aMarks do
@@ -491,17 +420,9 @@ begin
       WriteWideLine(GetPos(aHighlightedMark), icOrange);
 
     //Draw shadow on top and left of the bar, just like real one
-    glColor4f(0, 0, 0, 0.5); //Set semi-transparent black
-    glBegin(GL_LINE_STRIP); //List vertices, order is important
-      glVertex2f(1.5, aHeight - 1.5);
-      glVertex2f(1.5, 1.5);
-      glVertex2f(aWidth - 1.5, 1.5);
-      glVertex2f(aWidth - 1.5, 2.5);
-      glVertex2f(2.5, 2.5);
-      glVertex2f(2.5, aHeight - 1.5);
-    glEnd;
+    WriteBarShadow(aWidth, aHeight);
   finally
-    glPopMatrix;
+    gRenderMatrix.Pop;
   end;
 end;
 
@@ -599,23 +520,20 @@ class procedure TKMRenderUI.WritePlot(aLeft,aTop,aWidth,aHeight: SmallInt; aValu
 var
   I: Integer;
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushAttrib(GL_LINE_BIT);
-  glPushMatrix;
+  gRenderBatch.PushLineState;
+  gRenderMatrix.Push;
   try
-    //glEnable(GL_LINE_SMOOTH); //Smooth lines actually look odd in KaM
-    glTranslatef(aLeft, aTop, 0);
-    glLineWidth(aLineWidth);
-    glColor4ubv(@aColor);
-    glBegin(GL_LINE_STRIP);
+    gRenderMatrix.Translate(aLeft, aTop);
+    gRenderBatch.LineStateDefault; //Smooth lines actually look odd in KaM
+    gRenderBatch.LineWidth := aLineWidth;
+    gRenderBatch.Color(aColor);
+    gRenderBatch.BeginPrimitive(prLineStrip);
       for I := 0 to High(aValues) do
-        glVertex2f(I / High(aValues) * aWidth, aHeight - aValues[I] / aMaxValue * aHeight);
-    glEnd;
+        gRenderBatch.Vertex(I / High(aValues) * aWidth, aHeight - aValues[I] / aMaxValue * aHeight);
+    gRenderBatch.EndPrimitive;
   finally
-    glPopAttrib;
-    glPopMatrix;
+    gRenderMatrix.Pop;
+    gRenderBatch.PopLineState;
   end;
 end;
 
@@ -624,18 +542,16 @@ class procedure TKMRenderUI.WriteOutline(aLeft, aTop, aWidth, aHeight, aLineWidt
 begin
   if aLineWidth = 0 then Exit;
 
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushAttrib(GL_LINE_BIT);
+  gRenderBatch.PushLineState;
   try
-    glLineWidth(aLineWidth);
-    glColor4ubv(@Col);
-    glBegin(GL_LINE_LOOP);
-      glkRect(aLeft + aLineWidth / 2, aTop + aLineWidth / 2, aLeft + aWidth - aLineWidth / 2, aTop + aHeight - aLineWidth / 2);
-    glEnd;
+    gRenderBatch.LineStateDefault;
+    gRenderBatch.LineWidth := aLineWidth;
+    gRenderBatch.Color(Col);
+    gRenderBatch.BeginPrimitive(prLineLoop);
+      gRenderBatch.VertexRect(aLeft + aLineWidth / 2, aTop + aLineWidth / 2, aLeft + aWidth - aLineWidth / 2, aTop + aHeight - aLineWidth / 2);
+    gRenderBatch.EndPrimitive;
   finally
-    glPopAttrib;
+    gRenderBatch.PopLineState;
   end;
 end;
 
@@ -666,62 +582,49 @@ end;
 
 
 //Renders polygon shape with given color
-class procedure TKMRenderUI.WritePolyShape(aPoints: TKMPointArray; aColor: TColor4; aPattern: Word = $FFFF);
+class procedure TKMRenderUI.WritePolyShape(aPoints: TKMPointArray; aColor: TColor4);
 var
   I: Integer;
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glColor4ubv(@aColor);
-  glLineStipple(2, aPattern);
-  glBegin(GL_POLYGON);
+  gRenderBatch.UseFlat;
+  gRenderBatch.Color(aColor);
+  gRenderBatch.BeginPrimitive(prPolygon);
     for I := 0 to High(aPoints) do
-      glVertex2f(aPoints[I].X, aPoints[I].Y);
-  glEnd;
+      gRenderBatch.Vertex(aPoints[I].X, aPoints[I].Y);
+  gRenderBatch.EndPrimitive;
 end;
 
 
-class procedure TKMRenderUI.WritePolyShape(aPoints: TKMPointFArray; aColor: TColor4; aPattern: Word = $FFFF);
+class procedure TKMRenderUI.WritePolyShape(aPoints: TKMPointFArray; aColor: TColor4);
 var
   I: Integer;
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glColor4ubv(@aColor);
-  glLineStipple(2, aPattern);
-  glBegin(GL_POLYGON);
+  gRenderBatch.UseFlat;
+  gRenderBatch.Color(aColor);
+  gRenderBatch.BeginPrimitive(prPolygon);
     for I := 0 to High(aPoints) do
-      glVertex2f(aPoints[I].X, aPoints[I].Y);
-  glEnd;
+      gRenderBatch.Vertex(aPoints[I].X, aPoints[I].Y);
+  gRenderBatch.EndPrimitive;
 end;
 
 
 class procedure TKMRenderUI.WriteLine(aFromX, aFromY, aToX, aToY: Single; aCol: TColor4; aPattern: Word = $FFFF; aLineWidth: Integer = -1);
 begin
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
+  gRenderBatch.PushLineState;
+  try
+    gRenderBatch.LineStateDefault;
+    gRenderBatch.LineStipple(2, aPattern);
+    if aLineWidth <> -1 then
+      gRenderBatch.LineWidth := aLineWidth;
 
-  glColor4ubv(@aCol);
-
-  if aLineWidth <> -1 then
-  begin
-    glPushAttrib(GL_LINE_BIT);
-    glLineWidth(aLineWidth);
+    gRenderBatch.Color(aCol);
+    gRenderBatch.BeginPrimitive(prLines);
+      gRenderBatch.Vertex(aFromX, aFromY);
+      gRenderBatch.Vertex(aToX, aToY);
+    gRenderBatch.EndPrimitive;
+  finally
+    gRenderBatch.PopLineState;
   end;
-
-  glEnable(GL_LINE_STIPPLE);
-  glLineStipple(2, aPattern);
-
-  glBegin(GL_LINES);
-    glVertex2f(aFromX, aFromY);
-    glVertex2f(aToX, aToY);
-  glEnd;
-  glDisable(GL_LINE_STIPPLE);
-
-  if aLineWidth <> -1 then
-    glPopAttrib;
 end;
 
 
@@ -749,17 +652,31 @@ var
     if (prevAtlas = -1) or (prevAtlas <> let.AtlasId) then
     begin
       if prevAtlas <> -1 then
-        glEnd; // End previous draw
+        gRenderBatch.EndPrimitive; // End previous draw
       prevAtlas := let.AtlasId;
-      TKMRender.BindTexture(fontSpec.TexID[let.AtlasId]);
-      glBegin(GL_QUADS);
+      gRenderBatch.UseTexture(fontSpec.TexID[let.AtlasId]);
+      gRenderBatch.BeginPrimitive(prQuads);
     end;
 
-    glTexCoord2f(let.u1, let.v1); glVertex2f(dx            , dy            + let.YOffset);
-    glTexCoord2f(let.u2, let.v1); glVertex2f(dx + let.Width, dy            + let.YOffset);
-    glTexCoord2f(let.u2, let.v2); glVertex2f(dx + let.Width, dy+let.Height + let.YOffset);
-    glTexCoord2f(let.u1, let.v2); glVertex2f(dx            , dy+let.Height + let.YOffset);
+    gRenderBatch.TexCoord(let.u1, let.v1); gRenderBatch.Vertex(dx            , dy            + let.YOffset);
+    gRenderBatch.TexCoord(let.u2, let.v1); gRenderBatch.Vertex(dx + let.Width, dy            + let.YOffset);
+    gRenderBatch.TexCoord(let.u2, let.v2); gRenderBatch.Vertex(dx + let.Width, dy+let.Height + let.YOffset);
+    gRenderBatch.TexCoord(let.u1, let.v2); gRenderBatch.Vertex(dx            , dy+let.Height + let.YOffset);
     Inc(dx, Max(0, let.Width + fontSpec.CharSpacing)); // CharSpacing could be negative
+  end;
+
+  procedure WriteTextOutline(aX, aY, aW, aH: Integer);
+  begin
+    gRenderBatch.PushLineState;
+    try
+      gRenderBatch.LineStateDefault;
+      gRenderBatch.Color($800000FF);
+      gRenderBatch.BeginPrimitive(prLineLoop);
+        gRenderBatch.VertexRect(aX + 0.5, aY + 0.5, aX + aW + 0.5, aY + aH + 0.5);
+      gRenderBatch.EndPrimitive;
+    finally
+      gRenderBatch.PopLineState;
+    end;
   end;
 
 var
@@ -858,7 +775,7 @@ begin
   dy := aTop;
   lineCount := 1;
 
-  glColor4ubv(@aColor);
+  gRenderBatch.Color(aColor);
 
   K := 0;
   prevAtlas := -1;
@@ -868,9 +785,9 @@ begin
     while (K < Length(colors)) and (I = colors[K].FirstChar) do
     begin
       if colors[K].Color = 0 then
-        glColor4ubv(@aColor)
+        gRenderBatch.Color(aColor)
       else
-        glColor4ubv(@colors[K].Color);
+        gRenderBatch.Color(colors[K].Color);
       Inc(K);
     end;
 
@@ -897,34 +814,19 @@ begin
 
     //When we reach the end, if we painted something then we need to end it
     if (I = Length(aText)) and (prevAtlas <> -1) then
-      glEnd;
+      gRenderBatch.EndPrimitive;
   end;
 
   if DBG_SHOW_TEXT_OUTLINES then
   begin
-    TKMRender.BindTexture(0);
-    glPushMatrix;
-      case aAlign of
-        taLeft:   glTranslatef(aLeft,                               aTop, 0);
-        taCenter: glTranslatef(aLeft + (aWidth - blockWidth) div 2, aTop, 0);
-        taRight:  glTranslatef(aLeft + (aWidth - blockWidth),       aTop, 0);
-      end;
+    case aAlign of
+      taCenter: dx := aLeft + (aWidth - blockWidth) div 2;
+      taRight:  dx := aLeft + (aWidth - blockWidth);
+      else      dx := aLeft;
+    end;
 
-      glColor4f(1,0,0,0.5);
-      glBegin(GL_LINE_LOOP);
-        glVertex2f(0.5           , 0.5       );
-        glVertex2f(blockWidth+0.5, 0.5       );
-        glVertex2f(blockWidth+0.5, lineHeight*lineCount+0.5);
-        glVertex2f(0.5           , lineHeight*lineCount+0.5);
-      glEnd;
-
-      glBegin(GL_LINE_LOOP);
-        glVertex2f(0.5           , 0.5       );
-        glVertex2f(blockWidth+0.5, 0.5       );
-        glVertex2f(blockWidth+0.5, lineHeight+0.5);
-        glVertex2f(0.5           , lineHeight+0.5);
-      glEnd;
-    glPopMatrix;
+    WriteTextOutline(dx, aTop, blockWidth, lineHeight*lineCount);
+    WriteTextOutline(dx, aTop, blockWidth, lineHeight);
   end;
 
   if setupClipXApplied then
@@ -938,8 +840,6 @@ var
   W, W1, W2: Integer;
   hasText2: Boolean;
 begin
-  TKMRender.BindTexture(0);
-
   hasText2 := aShapeColor2 <> 0;
 
   W1 := 10 + 10 * Length(aText);
@@ -966,15 +866,9 @@ end;
 
 class procedure TKMRenderUI.WriteTexture(aLeft, aTop, aWidth, aHeight: SmallInt; const aTexture: TTexture; aCol: TColor4);
 begin
-  TKMRender.BindTexture(aTexture.Tex);
-
-  glColor4ubv(@aCol);
-  glBegin(GL_QUADS);
-    glTexCoord2f(0, 0);                   glVertex2f(aLeft, aTop);
-    glTexCoord2f(aTexture.U, 0);          glVertex2f(aLeft+aWidth, aTop);
-    glTexCoord2f(aTexture.U, aTexture.V); glVertex2f(aLeft+aWidth, aTop+aHeight);
-    glTexCoord2f(0, aTexture.V);          glVertex2f(aLeft, aTop+aHeight);
-  glEnd;
+  gRenderBatch.UseTexture(aTexture.Tex);
+  gRenderBatch.Color(aCol);
+  gRenderBatch.TextureRect(aLeft, aTop, aLeft+aWidth, aTop+aHeight, 0, 0, aTexture.U, aTexture.V);
 end;
 
 
@@ -985,17 +879,15 @@ var
 begin
   if aRadius = 0 then Exit;
 
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glColor4ubv(@aFillColor);
-  glBegin(GL_POLYGON);
+  gRenderBatch.UseFlat;
+  gRenderBatch.Color(aFillColor);
+  gRenderBatch.BeginPrimitive(prPolygon);
     for I := 0 to 15 do
     begin
       ang := I / 8 * Pi;
-      glVertex2f(aCenterX + Sin(ang) * aRadius, aCenterY + Cos(ang) * aRadius);
+      gRenderBatch.Vertex(aCenterX + Sin(ang) * aRadius, aCenterY + Cos(ang) * aRadius);
     end;
-  glEnd;
+  gRenderBatch.EndPrimitive;
 end;
 
 
@@ -1003,8 +895,8 @@ class procedure TKMRenderUI.WriteShadow(aLeft, aTop, aWidth, aHeight: SmallInt; 
 
   procedure DoNode(aX, aY: Single; aColor: TColor4);
   begin
-    glColor4ubv(@aColor);
-    glVertex2f(aX, aY);
+    gRenderBatch.Color(aColor);
+    gRenderBatch.Vertex(aX, aY);
   end;
 
 var
@@ -1013,20 +905,14 @@ begin
   //Same color, but fully transparent
   bCol := aCol and $FFFFFF;
 
-  // Reset texture to default (0), because it could be bind to any other texture (atlas)
-  TKMRender.BindTexture(0);
-
-  glPushMatrix;
+  gRenderMatrix.Push;
   try
     //Slightly shifted shadow looks nicer
-    glTranslatef(aLeft + aBlur / 8, aTop + aBlur / 6, 0);
+    gRenderMatrix.Translate(aLeft + aBlur / 8, aTop + aBlur / 6);
 
-    glColor4ubv(@aCol);
-    glBegin(GL_QUADS);
-      glkRect(0, 0, aWidth, aHeight);
-    glEnd;
+    gRenderBatch.FillRect(0, 0, aWidth, aHeight, aCol);
 
-    glBegin(GL_QUAD_STRIP);
+    gRenderBatch.BeginPrimitive(prQuadStrip);
       DoNode(-aBlur, 0, bCol);
       DoNode(0, 0, aCol);
       DoNode(-aBlur * 0.7, -aBlur * 0.7, bCol);
@@ -1057,9 +943,9 @@ begin
 
       DoNode(-aBlur, 0, bCol);
       DoNode(0, 0, aCol);
-    glEnd;
+    gRenderBatch.EndPrimitive;
   finally
-    glPopMatrix;
+    gRenderMatrix.Pop;
   end;
 end;
 

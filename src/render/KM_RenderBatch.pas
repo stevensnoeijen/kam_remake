@@ -79,7 +79,8 @@ type
     procedure AddTriangle(const A, B, C: TKMBatchVertex);
     procedure AddQuad(const A, B, C, D: TKMBatchVertex);
     procedure AddPoint(const A: TKMBatchVertex);
-    procedure AddLine(const A, B: TKMBatchVertex; var aStippleOffset: Integer);
+    procedure SnapLine(var A, B: TKMBatchVertex);
+    procedure AddLine(A, B: TKMBatchVertex; var aStippleOffset: Integer);
     procedure AddLineAliased(A, B: TKMBatchVertex);
     procedure AddLineSmooth(A, B: TKMBatchVertex);
     procedure SetClipPart(aFrom, aTo: Single; var aMin, aMax: Integer);
@@ -499,6 +500,8 @@ const
   // OpenGL has its own rules for points and lines with edges going right through the centers of pixels (very common in UI).
   // Move them slightly to get the same pixels, and not to depend on rounding errors
   NUDGE = 1 / 64;
+  // Precision of coordinates that GPUs have. Slanted lines must not be moved by more than that, or else they get other pixels
+  SUBPIXEL = 1 / 256;
 
 
 procedure TKMRenderBatch.AddPoint(const A: TKMBatchVertex);
@@ -543,9 +546,64 @@ begin
 end;
 
 
+// Move the ends of an aliased line along it to the border between two pixels, so that it has the same pixels as in OpenGL
+// Pixels there have a diamond in them: |x| + |y| < 0.5 from the center. Line draws a pixel when it leaves the diamond.
+// Width of the line does not matter. Hence lines that go on from where the previous one ended neither draw the pixel twice nor leave a gap
+procedure TKMRenderBatch.SnapLine(var A, B: TKMBatchVertex);
+
+  procedure RoundToSubpixel(var aValue: Single);
+  begin
+    aValue := Round(aValue / SUBPIXEL) * SUBPIXEL;
+  end;
+
+  function GetBorder(aMajor, aMinor, aNudge: Single; aDir: TValueSign): Single;
+  var
+    center, passed: Single;
+  begin
+    center := Floor(aMajor) + 0.5;
+    passed := (aMajor - center) * aDir;
+    if (passed > 0) and (passed + Abs(aMinor - Floor(aMinor + aNudge) - 0.5) >= 0.5) then
+      Result := center + aDir / 2
+    else
+      Result := center - aDir / 2;
+  end;
+
+var
+  dx, dy, border: Single;
+begin
+  RoundToSubpixel(A.X);
+  RoundToSubpixel(A.Y);
+  RoundToSubpixel(B.X);
+  RoundToSubpixel(B.Y);
+
+  dx := B.X - A.X;
+  dy := B.Y - A.Y;
+  if (dx = 0) and (dy = 0) then Exit;
+
+  if Abs(dx) >= Abs(dy) then
+  begin
+    border := GetBorder(A.X, A.Y, SUBPIXEL / 2, Sign(dx));
+    A.Y := A.Y + (border - A.X) * dy / dx;
+    A.X := border;
+    border := GetBorder(B.X, B.Y, SUBPIXEL / 2, Sign(dx));
+    B.Y := B.Y + (border - B.X) * dy / dx;
+    B.X := border;
+  end
+  else
+  begin
+    border := GetBorder(A.Y, A.X, -SUBPIXEL / 2, Sign(dy));
+    A.X := A.X + (border - A.Y) * dx / dy;
+    A.Y := border;
+    border := GetBorder(B.Y, B.X, -SUBPIXEL / 2, Sign(dy));
+    B.X := B.X + (border - B.Y) * dx / dy;
+    B.Y := border;
+  end;
+end;
+
+
 // Eye space is the same as pixels in rm2D, that is where the line width and stipple are measured
 // aStippleOffset - pixels of the pattern used by the previous segments
-procedure TKMRenderBatch.AddLine(const A, B: TKMBatchVertex; var aStippleOffset: Integer);
+procedure TKMRenderBatch.AddLine(A, B: TKMBatchVertex; var aStippleOffset: Integer);
 
   procedure AddSegment(const aFrom, aTo: TKMBatchVertex);
   begin
@@ -568,6 +626,13 @@ begin
   len := Max(Abs(B.X - A.X), Abs(B.Y - A.Y));
   if len = 0 then Exit;
 
+  if not fLine.IsSmooth then
+  begin
+    SnapLine(A, B);
+    len := Max(Abs(B.X - A.X), Abs(B.Y - A.Y));
+    if len = 0 then Exit;
+  end;
+
   if fLine.Pattern = $FFFF then
   begin
     AddSegment(A, B);
@@ -575,7 +640,7 @@ begin
   end;
 
   // Draw every run of the set bits as a separate line
-  pixels := Ceil(len);
+  pixels := Ceil(len - NUDGE);
   I := 0;
   while I < pixels do
   begin
@@ -591,25 +656,18 @@ begin
 end;
 
 
-// Covers the same pixels as OpenGL does with GL_LINES
+// Covers the same pixels as OpenGL does with GL_LINES. Ends are on the borders between pixels, see SnapLine
 // Lines that are closer to horizontal ones have their width measured vertically, others horizontally
 procedure TKMRenderBatch.AddLineAliased(A, B: TKMBatchVertex);
 var
-  width, dx, dy, shift: Single;
+  width: Single;
   A2, B2: TKMBatchVertex;
 begin
   width := Max(Round(fLine.Width), 1);
-  dx := B.X - A.X;
-  dy := B.Y - A.Y;
-
-  // OpenGL draws the pixel a line starts in, but not the one it ends in
-  if Abs(dx) >= Abs(dy) then
+  if Abs(B.X - A.X) >= Abs(B.Y - A.Y) then
   begin
-    shift := Sign(dx) * (0.5 - NUDGE);
-    A.X := A.X - shift;
-    B.X := B.X - shift;
-    A.Y := A.Y - shift * dy / dx - width / 2 + NUDGE;
-    B.Y := B.Y - shift * dy / dx - width / 2 + NUDGE;
+    A.Y := A.Y - width / 2 + SUBPIXEL;
+    B.Y := B.Y - width / 2 + SUBPIXEL;
     A2 := A;
     B2 := B;
     A2.Y := A.Y + width;
@@ -617,11 +675,8 @@ begin
   end
   else
   begin
-    shift := Sign(dy) * (0.5 - NUDGE);
-    A.Y := A.Y - shift;
-    B.Y := B.Y - shift;
-    A.X := A.X - shift * dx / dy - width / 2 - NUDGE;
-    B.X := B.X - shift * dx / dy - width / 2 - NUDGE;
+    A.X := A.X - width / 2 - SUBPIXEL;
+    B.X := B.X - width / 2 - SUBPIXEL;
     A2 := A;
     B2 := B;
     A2.X := A.X + width;
