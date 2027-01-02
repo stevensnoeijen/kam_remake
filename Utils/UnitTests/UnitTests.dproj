@@ -90,6 +90,7 @@
         </DelphiCompile>
         <DCCReference Include="TestKM_CommonClasses.pas"/>
         <DCCReference Include="TestKM_CommonUtils.pas"/>
+        <DCCReference Include="TestKM_PascalScript.pas"/>
         <DCCReference Include="TestKM_Points.pas"/>
         <DCCReference Include="TestKM_Utils.pas"/>
         <None Include="Profiling\AQtimeModule1.aqt"/>

@@ -49,6 +49,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fpc lazarus
+      - name: Init pascalscript submodule
+        run: |
+          git submodule update --init src/ext/pascalscript_submodule
+          tools/patch-pascalscript.sh
       - name: Unit tests
         run: tools/ci/run-tests.sh
 

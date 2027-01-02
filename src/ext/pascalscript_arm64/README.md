@@ -12,12 +12,14 @@ which needs `Rtti.Invoke` of a newer FPC than 3.2.2.
 - Dynamic arrays passed by value are passed as the array pointer, not as the address of the variable (f.e. `ArrayRemoveIndexI`).
 - Results of 3 and 5..7 bytes are written back with their exact size, the original overwrote the bytes after them.
 - `Single` parameters on the stack are not converted to `Double`.
+- Values on the script stack are not passed by address, see `../pascalscript_fpc64/stackvalues.inc`.
 - `btU64` is removed, the submodule does not have it.
 
-Not handled, the scripting API has nothing like this yet:
-- Sets of 9..16 bytes passed by value.
+Not handled, the scripting API has nothing like this yet. Calls from the game to a script (`../pascalscript_fpc64/methods.inc`)
+raise an exception for these, calls from a script to the game pass wrong values:
+- Sets of 9..16 bytes passed by value or as a result (FPC 3.2.2 itself only stores the first 8 bytes of a result).
 - Static arrays of up to 16 bytes passed by value.
-- Records with only floating point fields (up to 4 of the same type), as parameters or results. The calling convention has
-  them in floating point registers.
+- Records and static arrays with only floating point values (up to 4 of the same type), as parameters or results. The
+  calling convention has them in floating point registers.
 
 `tools/patch-pascalscript.sh` makes `uPSRuntime.pas` include `arm64.inc`, `tools/android/build-lib.sh` assembles `arm64sysv.S`.

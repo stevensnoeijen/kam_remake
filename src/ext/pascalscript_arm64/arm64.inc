@@ -24,6 +24,8 @@
   {$ENDIF}
 {$ENDIF}
 
+{$I ../pascalscript_fpc64/stackvalues.inc}
+
 type
   TARM64Registers = packed record
     X1, X2, X3, X4, X5, X6, X7: IPointer;
@@ -84,6 +86,8 @@ var
   IntRegUsage: Byte;
   FloatRegUsage: Byte;
   CallData: TPSList;
+  Values: TPSStackValues;
+  ResPlace: TPSValuePlace;
   I: Integer;
   pp: ^Byte;
 {$IFDEF FPC}
@@ -169,6 +173,19 @@ var
     StoreIntReg(Pair[1]);
   end;
 
+  function NewOpenArray(aVar: PPSVariantIFC; aVarParam: Boolean): POpenArray;
+  var
+    I: Integer;
+  begin
+    aVar.Dta := Values.GetAddress(aVar.Dta);
+    Result := CreateOpenArray(aVarParam, Self, aVar);
+    if (Result <> nil) and Result.FreeIt then // "array of const"
+      for I := 0 to Result.ItemCount - 1 do
+        with PVarRec(IPointer(Result.Data) + IPointer(I * SizeOf(TVarRec)))^ do
+          if VType = vtVariant then
+            VVariant := Values.GetAddress(VVariant);
+  end;
+
   function GetPtr(fVar: PPSVariantIFC): Boolean;
   var
     VarPtr: Pointer;
@@ -185,7 +202,7 @@ var
           begin
             if Copy(fvar.aType.ExportName, 1, 10) = '!OPENARRAY' then
             begin
-              p := CreateOpenArray(True, Self, FVar);
+              p := NewOpenArray(FVar, True);
               if p = nil then
                 Exit;
               CallData.Add(p);
@@ -205,7 +222,7 @@ var
       else
         Exit;
       end;
-      StoreIntReg(IPointer(VarPtr));
+      StoreIntReg(IPointer(Values.GetAddress(VarPtr)));
     end else begin
       case fVar^.aType.BaseType of
         btSet:
@@ -215,13 +232,13 @@ var
             3, 4: StoreIntReg(IPointer(Cardinal(fvar.dta^)));
             5, 6, 7, 8: StoreIntReg(IPointer(fVar.Dta^));
           else
-            StoreIntReg(IPointer(fvar.Dta));
+            StoreIntReg(IPointer(Values.GetAddress(fvar.Dta)));
           end;
         btArray:
           begin
             if Copy(fvar^.aType.ExportName, 1, 10) = '!OPENARRAY' then
             begin
-              p := CreateOpenArray(False, Self, FVar);
+              p := NewOpenArray(FVar, False);
               if p = nil then
                 Exit;
               CallData.Add(p);
@@ -239,10 +256,10 @@ var
             else if fvar^.aType.RealSize <= 16 then
               StoreIntRegPair(fvar.Dta^, fvar^.aType.RealSize)
             else
-              StoreIntReg(IPointer(fVar.Dta));
+              StoreIntReg(IPointer(Values.GetAddress(fVar.Dta)));
           end;
         btVariant, btStaticArray:
-          StoreIntReg(IPointer(fVar.Dta));
+          StoreIntReg(IPointer(Values.GetAddress(fVar.Dta)));
         btExtended, btDouble:
           StoreFloatReg(Double(fvar.dta^), False);
         btCurrency:
@@ -304,6 +321,7 @@ begin
 
   SetLength(Stack, 0);
   CallData := TPSList.Create;
+  Values := TPSStackValues.Create(FStack);
   res := rp(res);
   if res <> nil then
     res.VarParam := True;
@@ -330,11 +348,12 @@ begin
 
     if Assigned(res) then
     begin
+      ResPlace := Values.GetPlace(res.Dta);
       if IsManagedResult(res^.aType) then
-        StoreIntReg(IPointer(res.Dta))
+        StoreIntReg(IPointer(Values.GetAddress(res.Dta)))
       else
         if (res^.aType.BaseType in [btRecord, btSet, btStaticArray]) and (res^.aType.RealSize > 16) then
-          Registers.X8 := IPointer(res.Dta);
+          Registers.X8 := IPointer(Values.GetAddress(res.Dta));
       if res^.aType.BaseType = btSingle then
         Registers.FloatBits := Registers.FloatBits or 256;
     end;
@@ -351,9 +370,14 @@ begin
     else
       pp := @Stack[0];
 
+    Values.BeforeCall;
     arm64call(Address, _X0, _X1, _D0, Registers, pp, Length(Stack) div 8);
 
+    // The stack can be somewhere else now
     if Assigned(res) then
+      res.Dta := Values.GetData(ResPlace);
+
+    if Assigned(res) and Assigned(res.Dta) then
     begin
       case res^.aType.BaseType of
         btRecord, btSet, btStaticArray:
@@ -398,5 +422,6 @@ begin
       end;
     end;
     CallData.Free;
+    Values.Free;
   end;
 end;

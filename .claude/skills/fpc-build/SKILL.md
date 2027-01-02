@@ -14,7 +14,8 @@ lazbuild KaM_Remake.lpi          # binary: ./KaM_Remake, units: lib/x86_64-linux
 
 - `lazbuild -B KaM_Remake.lpi` forces a full rebuild. Use it after odd internal errors (`EListError`, "Internal error ..."), which come from stale `.ppu` files.
 - Never `rm -rf lib`: `lib/vlc/` is tracked. Build output is only `lib/x86_64-linux/` and `KaM_Remake`.
-- `tools/patch-pascalscript.sh` rewrites one Delphi inline `var` in the submodule. It leaves the submodule dirty: don't commit that.
+- `tools/patch-pascalscript.sh` rewrites one Delphi inline `var` in the submodule and makes it use our code for calls between scripts and the game (`src/ext/pascalscript_fpc64`, `src/ext/pascalscript_arm64`). Run it again when it changes. It leaves the submodule dirty: don't commit that.
+- New kind of parameter in the scripting API or a script event (record, set, ...): add it to `Utils/UnitTests/TestKM_PascalScript.pas`. The calling convention code fails silently or crashes when it gets a type wrong.
 - Run: `./KaM_Remake`. Without the original game data it shows an error dialog, and after OK prints `Exception: unit.dat can not be found, Knights and Merchants game data is missing in "<dir>"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
 - Data and writable files default to the binary's folder. Override with `--data-dir=` / `KAM_DATA_DIR` and `--user-dir=` / `KAM_USER_DIR`. In code use `GameDataDir`, `UserDataDir` or `GameAbsPath` (`KM_Defaults`), not `ExeDir`.
 
