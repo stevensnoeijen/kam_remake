@@ -15,8 +15,54 @@
     <i18n>
       <EnableI18N LFM="False"/>
     </i18n>
-    <BuildModes Count="1" Active="Default">
+    <BuildModes Count="2" Active="Default">
       <Item1 Name="Default" Default="True"/>
+      <Item2 Name="SDL2">
+      <CompilerOptions>
+        <Version Value="11"/>
+        <PathDelim Value="\"/>
+        <Target>
+          <Filename Value="KaM_Remake_SDL2"/>
+        </Target>
+        <SearchPaths>
+          <IncludeFiles Value="src\ext\SDL2;src\controls;src\forms;src\game\gip;src\game\misc;src\game\notifications;src\gui\pages_common;src\maped;src\media;src\minimap;src\mission;src\perflog;src\settings;src\utils\algorithms;src\utils\io;src;src\ext;src\ext\LNet;src\ext\LNet\sys;src\ext\BGRABitmap;src\ext\pascalscript_submodule\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser;$(ProjOutDir)"/>
+          <Libraries Value="src;src\ext"/>
+          <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)-SDL2"/>
+          <OtherUnitFiles Value="src\platform\lcl;src\platform;src\ext\SDL2;src\controls;src\forms;src\game\gip;src\game\misc;src\game\notifications;src\gui\pages_common;src\maped;src\media;src\minimap;src\mission;src\perflog;src\settings;src\utils\algorithms;src\utils\io;src;src\ext;src\ext\LNet;src\ext\LNet\sys;src\ext\BGRABitmap;src\ext\pascalscript_submodule\Source;src\ext\OggVorbis;src\ext\LazarusOpenGL;src\ai;src\ai\newAI;src\common;src\game;src\gui\pages_game;src\gui\pages_maped;src\gui\pages_maped\menu;src\gui\pages_maped\player;src\gui\pages_maped\mission;src\gui\pages_maped\terrain;src\gui\pages_maped\town;src\gui\pages_menu;src\hands;src\houses;src\gui;src\missionscript;src\navmesh;src\net;src\net\http;src\net\other;src\pathfinding;src\render;src\res;src\scripting;src\terrain;src\units\actions;src\units;src\units\tasks;src\utils;src\utils\method_parser"/>
+        </SearchPaths>
+        <Parsing>
+          <SyntaxOptions>
+            <SyntaxMode Value="Delphi"/>
+            <IncludeAssertionCode Value="True"/>
+            <AllowLabel Value="False"/>
+          </SyntaxOptions>
+        </Parsing>
+        <CodeGeneration>
+          <Checks>
+            <IOChecks Value="True"/>
+            <RangeChecks Value="True"/>
+            <OverflowChecks Value="True"/>
+            <StackChecks Value="True"/>
+          </Checks>
+        </CodeGeneration>
+        <Linking>
+          <Options>
+            <Win32>
+              <GraphicApplication Value="True"/>
+            </Win32>
+          </Options>
+        </Linking>
+        <Other>
+          <Verbosity>
+            <ShowHints Value="False"/>
+          </Verbosity>
+          <CompilerMessages>
+            <IgnoredMessages idx4105="True" idx4104="True" idx4056="True" idx4055="True"/>
+          </CompilerMessages>
+          <CustomOptions Value="-dBorland -dVer150 -dDelphi7 -dCompiler6_Up -dPUREPASCAL -dUSE_SDL2"/>
+        </Other>
+      </CompilerOptions>
+      </Item2>
     </BuildModes>
     <PublishOptions>
       <Version Value="2"/>

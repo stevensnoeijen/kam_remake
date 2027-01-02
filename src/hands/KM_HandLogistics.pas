@@ -239,7 +239,9 @@ type
     fBestBidCandidates: TObjectBinaryHeap<TKMDeliveryBid>;
     fBestBids: TObjectBinaryHeap<TKMDeliveryBid>;
 
+    {$IFNDEF USE_SDL2}
     function AllowFormLogisticsChange: Boolean;
+    {$ENDIF}
     {$IFDEF USE_VIRTUAL_TREEVIEW}
     procedure SetVSTData(aVST: TVirtualStringTree; Node: PVirtualNode; aHandID, aID: Integer; aWare: TKMWareType);
     {$ENDIF}
@@ -366,7 +368,8 @@ uses
   Classes, SysUtils, TypInfo,
   KM_Entity,
   KM_Terrain,
-  KM_FormLogistics, KM_UnitTaskDelivery,
+  {$IFNDEF USE_SDL2} KM_FormLogistics, {$ENDIF}
+  KM_UnitTaskDelivery,
   KM_Main, KM_Game, KM_GameParams, KM_Hand, KM_HandsCollection, KM_HouseBarracks, KM_HouseStore,
   KM_UnitWarrior,
   KM_Resource, KM_ResHouses, KM_ResUnits,
@@ -625,8 +628,10 @@ begin
   fBestBidCandidates := TObjectBinaryHeap<TKMDeliveryBid>.Create(INIT_BIDS_HEAP_SIZE, CompareBids);
   fBestBids := TObjectBinaryHeap<TKMDeliveryBid>.Create(BIDS_TO_COMPARE, CompareBids);
 
+  {$IFNDEF USE_SDL2}
   if AllowFormLogisticsChange then
     FormLogistics.Clear;
+  {$ENDIF}
 end;
 
 
@@ -640,10 +645,12 @@ begin
 end;
 
 
+{$IFNDEF USE_SDL2}
 function TKMDeliveries.AllowFormLogisticsChange: Boolean;
 begin
   Result := gMain.IsDebugChangeAllowed and Assigned(FormLogistics) and FormLogistics.IsEnabled;
 end;
+{$ENDIF}
 
 
 {$IFDEF USE_VIRTUAL_TREEVIEW}
@@ -2529,9 +2536,11 @@ procedure TKMDeliveries.UpdateState;
 begin
   fRouteEvaluator.UpdateState;
 
+  {$IFNDEF USE_SDL2}
   // Update form logistics
   if AllowFormLogisticsChange then
     FormLogistics.VSTUpdate;
+  {$ENDIF}
 end;
 
 

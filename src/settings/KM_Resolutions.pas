@@ -47,7 +47,9 @@ type
 implementation
 uses
   Math,
+  {$IFDEF USE_SDL2} SDL2, KM_SDLWindow, {$ELSE}
   {$IFDEF MSWindows} Windows, {$ENDIF}
+  {$ENDIF}
   KM_Defaults;
 
 
@@ -78,6 +80,50 @@ begin
 end;
 
 
+{$IFDEF USE_SDL2}
+procedure TKMResolutions.ReadAvailable;
+var
+  I, N, M: Integer;
+  mode: TSDL_DisplayMode;
+  refreshRate: Integer;
+begin
+  fCount := 0;
+  for I := 0 to SDL_GetNumDisplayModes(0) - 1 do
+  begin
+    if SDL_GetDisplayMode(0, I, @mode) <> 0 then Continue;
+    // Take only 32bpp modes (there could be 24 significant bits)
+    if SDL_BITSPERPIXEL(mode.format) < 24 then Continue;
+    refreshRate := SDLGetRefreshRate(mode);
+    if not SupportedRes(mode.w, mode.h, refreshRate, 32) then Continue;
+
+    // Find the same resolution
+    N := 0;
+    while (N < fCount) and ((fItems[N].Width <> mode.w) or (fItems[N].Height <> mode.h)) do
+      Inc(N);
+
+    if N = fCount then
+    begin
+      Inc(fCount);
+      SetLength(fItems, fCount);
+      fItems[N].Width := mode.w;
+      fItems[N].Height := mode.h;
+      fItems[N].RefreshRateCount := 0;
+    end;
+
+    // Same mode can be listed several times with a different pixel format
+    M := 0;
+    while (M < fItems[N].RefreshRateCount) and (fItems[N].RefreshRate[M] <> refreshRate) do
+      Inc(M);
+
+    if M = fItems[N].RefreshRateCount then
+    begin
+      Inc(fItems[N].RefreshRateCount);
+      SetLength(fItems[N].RefreshRate, fItems[N].RefreshRateCount);
+      fItems[N].RefreshRate[M] := refreshRate;
+    end;
+  end;
+end;
+{$ELSE}
 procedure TKMResolutions.ReadAvailable;
 {$IFDEF MSWindows}
 var
@@ -135,6 +181,7 @@ begin
   end;
   {$ENDIF}
 end;
+{$ENDIF}
 
 
 procedure TKMResolutions.Sort;
@@ -190,7 +237,7 @@ end;
 procedure TKMResolutions.Restore;
 begin
   if not fNeedsRestoring then Exit;
-  {$IFDEF MSWindows}
+  {$IF DEFINED(MSWindows) AND NOT DEFINED(USE_SDL2)}
     ChangeDisplaySettings(DEVMODE(nil^), 0);
   {$ENDIF}
   fNeedsRestoring := False;
@@ -204,6 +251,11 @@ end;
 
 
 procedure TKMResolutions.SetResolution(const aResolution: TKMScreenRes);
+{$IFDEF USE_SDL2}
+begin
+  // Display mode belongs to the fullscreen window, SDL switches and restores it on its own. See TKMSDLWindow.SetFullscreen
+end;
+{$ELSE}
 {$IFDEF MSWindows}
 var
   deviceMode: TDeviceMode;
@@ -228,15 +280,20 @@ begin
   {$ENDIF}
   fNeedsRestoring := True; //Resolution was changed so we must restore it when we exit
 end;
+{$ENDIF}
 
 
 function TKMResolutions.FindCorrect(const aResolution: TKMScreenRes): TKMScreenRes;
-{$IFDEF MSWindows}
+{$IF DEFINED(MSWindows) AND NOT DEFINED(USE_SDL2)}
 var
   devMode: TDeviceMode;
 {$ENDIF}
 begin
   //1. Try to reuse current resolution
+  {$IFDEF USE_SDL2}
+  Result := SDLGetDesktopResolution;
+  if IsValid(Result) then Exit;
+  {$ELSE}
   {$IFDEF MSWindows}
   EnumDisplaySettings(nil, Cardinal(-1){ENUM_CURRENT_SETTINGS}, devMode);
   with devMode do
@@ -247,6 +304,7 @@ begin
     Result.RefreshRate := dmDisplayFrequency;
     Exit;
   end;
+  {$ENDIF}
   {$ENDIF}
 
   //2. Try to use first available resolution

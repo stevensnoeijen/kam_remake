@@ -5,7 +5,7 @@ uses
   Classes
   {$IFDEF MSWindows}, Windows, MMSystem {$ENDIF}
   {$IFDEF Unix}, LCLType {$ENDIF}
-  {$IFDEF FPC}, LCLIntf, UTF8Process, LazHelpHTML {$ENDIF}
+  {$IFDEF FPC}, LCLIntf {$IFNDEF USE_SDL2}, UTF8Process, LazHelpHTML {$ENDIF} {$ENDIF}
   ;
 
 type

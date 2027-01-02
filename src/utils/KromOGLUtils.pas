@@ -2,13 +2,15 @@ unit KromOGLUtils;
 {$I KaM_Remake.inc}
 interface
 uses
-  dglOpenGL,
+  dglOpenGL
+  {$IFNDEF USE_SDL2},
   {$IFDEF FPC} GL, LCLIntf, {$ENDIF}
   {$IFDEF MSWindows} Windows {$ENDIF}
   {$IFDEF Unix} LCLType, glx, x, xlib, xutil {$ENDIF}
+  {$ENDIF}
   ;
 
-{$IFDEF Unix}
+{$IF DEFINED(Unix) AND NOT DEFINED(USE_SDL2)}
 type HGLRC = Integer;
 type PFD_DRAW_TO_WINDOW = Integer;
 type PFD_SUPPORT_OPENGL = Integer;
@@ -21,10 +23,12 @@ type
   TColor4 = Cardinal;
   TTexture = record Tex: Cardinal; U, V: Single; end;
 
+  {$IFNDEF USE_SDL2} // SDL2 window creates the context
   procedure SetRenderFrame(RenderFrame: HWND; out h_DC: HDC; out h_RC: HGLRC);
   procedure SetRenderFrameAA(DummyFrame, RenderFrame: HWND; AntiAliasing: Byte; out h_DC: HDC; out h_RC: HGLRC);
 
   procedure BuildFont(h_DC: HDC; FontSize: Integer; FontWeight: Word = FW_NORMAL);
+  {$ENDIF}
   procedure glPrint(const text: AnsiString);
   procedure glkScale(x: Single);
   procedure glkQuad(Ax, Ay, Bx, By, Cx, Cy, Dx, Dy: Single);
@@ -33,8 +37,13 @@ type
 
 
 implementation
+{$IFDEF USE_SDL2}
+uses
+  SDL2;
+{$ENDIF}
 
 
+{$IFNDEF USE_SDL2}
 function SetDCPixelFormat(h_DC: HDC; PixelFormat: Integer): Boolean;
 var
   nPixelFormat: Integer;
@@ -236,6 +245,7 @@ begin
   // Emulate these functions (with freetype we should be able to code a multi platform solution)
   {$ENDIF}
 end;
+{$ENDIF}
 
 
 procedure glPrint(const text: AnsiString);
@@ -276,9 +286,13 @@ end;
 //This function is used to enable/disable V-Sync
 procedure SetupVSync(aVSync: Boolean);
 begin
+  {$IFDEF USE_SDL2}
+  SDL_GL_SetSwapInterval(Ord(aVSync));
+  {$ELSE}
   {$IFDEF MSWindows}
   if WGL_EXT_swap_control then
     wglSwapIntervalEXT(byte(aVSync));
+  {$ENDIF}
   {$ENDIF}
 end;
 

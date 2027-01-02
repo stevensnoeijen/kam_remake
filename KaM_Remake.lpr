@@ -11,6 +11,12 @@ uses
   madListModules,
   {$ENDIF}
   {$IFDEF UNIX} cthreads, {$ENDIF} //Required for thread support on Unix/Linux
+  {$IFDEF USE_SDL2}
+  SysUtils,
+  SDL2 in 'src\ext\SDL2\sdl2.pas',
+  KM_SDLMain in 'src\platform\KM_SDLMain.pas',
+  KM_SDLWindow in 'src\platform\KM_SDLWindow.pas',
+  {$ELSE}
   Forms,
   Dialogs,
   {$IFDEF WDC} 
@@ -26,6 +32,7 @@ uses
   {$IFDEF MSWINDOWS} KM_VclMenuHint in 'src\forms\KM_VclMenuHint.pas', {$ENDIF}
   KM_VclHelpers in 'src\forms\KM_VclHelpers.pas',
   {$IFDEF FPC} KM_CategoryPanels in 'src\forms\KM_CategoryPanels.pas', {$ENDIF}
+  {$ENDIF}
 
   {$IFDEF MSWINDOWS} iaWin.NameDelphiThreads in 'src\ext\iaWin.NameDelphiThreads.pas', {$ENDIF}
   
@@ -98,7 +105,7 @@ uses
   {$IFDEF USE_MAD_EXCEPT} KM_Crashreport in 'src\KM_Crashreport.pas', {$ENDIF}
 
   KM_DevPerfLog in 'src\perflog\KM_DevPerfLog.pas',
-  KM_DevPerfLogForm in 'src\perflog\KM_DevPerfLogForm.pas',
+  {$IFNDEF USE_SDL2} KM_DevPerfLogForm in 'src\perflog\KM_DevPerfLogForm.pas', {$ENDIF}
   KM_DevPerfLogSingle in 'src\perflog\KM_DevPerfLogSingle.pas',
   KM_DevPerfLogStack in 'src\perflog\KM_DevPerfLogStack.pas',
   KM_DevPerfLogTypes in 'src\perflog\KM_DevPerfLogTypes.pas',
@@ -267,7 +274,7 @@ uses
   KM_ScriptSound in 'src\media\KM_ScriptSound.pas',
   KM_Sound in 'src\media\KM_Sound.pas',
   KM_Video in 'src\media\KM_Video.pas',
-  KM_VLC in 'src\media\KM_VLC.pas',
+  {$IFNDEF USE_SDL2} KM_VLC in 'src\media\KM_VLC.pas', {$ENDIF}
   
   KM_Minimap in 'src\minimap\KM_Minimap.pas', 
   KM_MinimapGame in 'src\minimap\KM_MinimapGame.pas',
@@ -337,7 +344,7 @@ uses
   KM_Pics in 'src\res\KM_Pics.pas',  
   KM_Resource in 'src\res\KM_Resource.pas',
   KM_ResCursors in 'src\res\KM_ResCursors.pas',
-  KM_ResExporter in 'src\res\KM_ResExporter.pas',
+  {$IFNDEF USE_SDL2} KM_ResExporter in 'src\res\KM_ResExporter.pas', {$ENDIF}
   KM_ResFonts in 'src\res\KM_ResFonts.pas',
   KM_ResHouses in 'src\res\KM_ResHouses.pas',
   KM_ResInterpolation in 'src\res\KM_ResInterpolation.pas',
@@ -380,7 +387,7 @@ uses
   KM_ServerSettings in 'src\settings\KM_ServerSettings.pas',
   KM_Resolutions in 'src\settings\KM_Resolutions.pas',
   KM_WindowParams in 'src\settings\KM_WindowParams.pas',
-  KM_SettingsDev in 'src\settings\KM_SettingsDev.pas',
+  {$IFNDEF USE_SDL2} KM_SettingsDev in 'src\settings\KM_SettingsDev.pas', {$ENDIF}
 
   KM_RandomMapGenerator in 'src\terrain\KM_RandomMapGenerator.pas',
   KM_RMGUtils in 'src\terrain\KM_RMGUtils.pas',
@@ -429,7 +436,7 @@ uses
   
   KromOGLUtils in 'src\utils\KromOGLUtils.pas',
   KromUtils in 'src\utils\KromUtils.pas',
-  KromShellUtils in 'src\utils\KromShellUtils.pas',
+  {$IFNDEF USE_SDL2} KromShellUtils in 'src\utils\KromShellUtils.pas', {$ENDIF}
   
   BinaryHeap in 'src\utils\algorithms\BinaryHeap.pas',
   BinaryHeapGen in 'src\utils\algorithms\BinaryHeapGen.pas',
@@ -464,6 +471,9 @@ uses
 {$ENDIF}
 
 begin
+  {$IFDEF USE_SDL2}
+  RunSDLGame;
+  {$ELSE}
   Application.Initialize;
   Application.Title := 'KaM Remake';
 
@@ -496,5 +506,6 @@ begin
     end;
     {$ENDIF}
   end;
+  {$ENDIF}
 
 end.

@@ -3,7 +3,8 @@ unit KM_Main;
 interface
 uses
   {$IFDEF MSWindows} Windows, {$ENDIF}
-  KM_Defaults, KM_FormMain, KM_FormLoading, KM_MapsScanner,
+  {$IFDEF USE_SDL2} KM_SDLMain, {$ELSE} KM_FormMain, KM_FormLoading, {$ENDIF}
+  KM_Defaults, KM_MapsScanner,
   KM_MainSettings, KM_Resolutions, KM_Video,
   KM_WindowParams,
   KM_GameAppSettings
@@ -14,6 +15,11 @@ uses
 
 
 type
+  {$IFDEF USE_SDL2}
+  TFormMain = TKMSDLFormMain;
+  TFormLoading = TKMSDLFormLoading;
+  {$ENDIF}
+
   // Provides basement for the Game App
   // Should be abstract enough, so that the Game could be a race-sim or a quest or any other
   TKMMain = class
@@ -36,9 +42,11 @@ type
     fFPS: Single;
     fFPSString: String;
 
-    procedure DoRestore(Sender: TObject);
     procedure DoActivate(Sender: TObject);
+    {$IFNDEF USE_SDL2}
+    procedure DoRestore(Sender: TObject);
     procedure DoDeactivate(Sender: TObject);
+    {$ENDIF}
     procedure DoIdle(Sender: TObject; var Done: Boolean);
 
     function GetRenderInterval: Cardinal;
@@ -101,22 +109,24 @@ var
 implementation
 uses
   Classes, SysUtils, SysConst, StrUtils, Math,
-  Forms,
+  {$IFDEF USE_SDL2} KM_SDLWindow, {$ELSE} Forms, {$ENDIF}
   {$IF DEFINED(MSWindows)}
   MMSystem,
-  {$ELSEIF DEFINED(Unix)}
+  {$ENDIF}
+  {$IF DEFINED(Unix) OR DEFINED(USE_SDL2)}
   Dialogs, LCLType, Controls,
   {$ENDIF}
   {$IFDEF USE_MAD_EXCEPT} KM_Exceptions, {$ENDIF}
   KromUtils, KM_FileIO,
-  KM_GameApp, KM_VclHelpers,
+  KM_GameApp,
+  {$IFNDEF USE_SDL2} KM_VclHelpers, KromShellUtils, {$ENDIF}
   KM_System,
   KM_ResTexts,
   KM_KeysSettings,
   KM_Music,
   KM_Log, KM_CommonUtils, KM_Points, KM_DevPerfLog,
   KM_CommonExceptions,
-  KromShellUtils, KM_MapTypes;
+  KM_MapTypes;
 
 
 const
@@ -151,6 +161,10 @@ begin
   // Create exception handler as soon as possible in case it crashes early on
   {$IFDEF USE_MAD_EXCEPT}gExceptions := TKMExceptions.Create;{$ENDIF}
 
+  {$IFDEF USE_SDL2}
+  fFormMain := Application.MainForm;
+  fFormLoading := TFormLoading.Create(fFormMain.RenderArea);
+  {$ELSE}
   //Form created first will be on taskbar
   Application.CreateForm(TFormMain, fFormMain);
   Application.CreateForm(TFormLoading, fFormLoading);
@@ -169,17 +183,22 @@ begin
   {$ELSE}
   fFormMain.cpPerfLogs.Hide;
   {$ENDIF}
+  {$ENDIF}
 end;
 
 
 destructor TKMMain.Destroy;
 begin
+  {$IFDEF USE_SDL2}
+  fFormLoading.Free;
+  {$ELSE}
   // FormLoading is owned by the Application
   // If exception occurs and gMain is freed, make sure to remove fsStayOnTop from FormLoading,
   // so that madExcept dialogs (main and its child SendBugReport) are not overlapped by it
   // Is nil if the constructor failed before creating it
   if fFormLoading <> nil then
     fFormLoading.FormStyle := fsNormal;
+  {$ENDIF}
 
   {$IFDEF DBG_PERFLOG}gPerfLogs.Free;{$ENDIF}
 
@@ -237,6 +256,11 @@ end;
 function TKMMain.Start: Boolean;
 
   function GetScreenMonitorsInfo: TKMPointArray;
+  {$IFDEF USE_SDL2}
+  begin
+    Result := SDLGetDisplaySizes;
+  end;
+  {$ELSE}
   var
     I: Integer;
   begin
@@ -247,6 +271,7 @@ function TKMMain.Start: Boolean;
       Result[I].Y := Screen.Monitors[I].Height;
     end;
   end;
+  {$ENDIF}
 
 const
   LOG_CREATE_TRY_CNT = 3;
@@ -267,9 +292,9 @@ begin
   //Random is only used for cases where order does not matter, e.g. shuffle tracks
   Randomize;
 
-  fFormLoading.Label5.Caption := UnicodeString(GAME_VERSION);
+  {$IFNDEF USE_SDL2} fFormLoading.Label5.Caption := UnicodeString(GAME_VERSION); {$ENDIF}
   fFormLoading.Show; //This is our splash screen
-  fFormLoading.Refresh;
+  {$IFNDEF USE_SDL2} fFormLoading.Refresh; {$ENDIF}
 
   {$IFDEF MSWindows}
   TimeBeginPeriod(1); //initialize timer precision
@@ -305,7 +330,11 @@ begin
 
   //Only after we read settings (fullscreen property and resolutions)
   //we can decide whenever we want to create Game fullscreen or not (OpenGL init depends on that)
+  {$IFDEF USE_SDL2}
+  gGameAppSettings := TKMGameAppSettings.Create(SDLGetDesktopResolution.Width, SDLGetDesktopResolution.Height);
+  {$ELSE}
   gGameAppSettings := TKMGameAppSettings.Create(Screen.Width, Screen.Height);
+  {$ENDIF}
 
   //We need to verify INI values, as they can be from another display
   if not fResolutions.IsValid(gMainSettings.Resolution) then
@@ -315,15 +344,26 @@ begin
       gMainSettings.FullScreen := False;
   end;
 
+  {$IFDEF USE_SDL2}
+  gVideoPlayer := TKMVideoPlayer.Create(False); // Videos are not supported
+
+  fFormMain.RenderArea.Title := 'KaM Remake - ' + UnicodeString(GAME_VERSION);
+  {$ELSE}
   gVideoPlayer := TKMVideoPlayer.Create(FEAT_VIDEOS_UNDER_WINE or not IsUnderWine);
 
   fFormMain.Caption := 'KaM Remake - ' + UnicodeString(GAME_VERSION);
   //Will make the form slightly higher, so do it before ReinitRender so it is reset
   fFormMain.UpdateFormState;
+  {$ENDIF}
 
   // Check INI window params, if not valid - set NeedResetToDefaults flag for future update
   if not gMainSettings.WindowParams.IsValid(GetScreenMonitorsInfo) then
     gMainSettings.WindowParams.NeedResetToDefaults := True;
+
+  {$IFDEF USE_SDL2}
+  // Create gSystem before loading of the resources, since it owns the cursors
+  gSystem := TKMSystem.Create;
+  {$ENDIF}
 
   // Stop app if we did not ReinitRender properly (didn't pass game folder permissions test)
   //todo -cComplicated: refactor. Separate folder permissions check and render initialization
@@ -331,16 +371,22 @@ begin
   if not ReinitRender(False) then
     Exit(False);
 
+  {$IFNDEF USE_SDL2}
   fFormMain.ControlsReset;  // Reset controls will update Defaults.pas settings after loaded DevSettings
   fFormMain.ControlsRefill; // Refill some of the debug controls from game settings
+  {$ENDIF}
 
+  {$IFNDEF USE_SDL2}
   // Create gSystem before Application.OnActivate (it uses FlashingStop)
   gSystem := TKMSystem.Create(fFormMain.Handle);
+  {$ENDIF}
 
   Application.OnIdle := DoIdle;
   Application.OnActivate := DoActivate;
+  {$IFNDEF USE_SDL2} // See TKMSDLApplication.MinimizeInactive
   Application.OnDeactivate := DoDeactivate;
   Application.OnRestore := DoRestore; //OnActivate seems to happen at the wrong times, OnRestore happens when alt-tabbing back in full screen mode
+  {$ENDIF}
 
   //Update map cache files (*.mi) in the background so map lists load faster
   MapCacheUpdate;
@@ -349,7 +395,7 @@ begin
   Application.ProcessMessages;
   fFormLoading.Hide;
 
-  fFormMain.AfterFormCreated;
+  {$IFNDEF USE_SDL2} fFormMain.AfterFormCreated; {$ENDIF}
 
   gLog.AddTime('Game Load Done in ' + IntToStr(TimeSince(time)));
 end;
@@ -357,14 +403,16 @@ end;
 
 procedure TKMMain.HandleStatusBarText(aPanelIndex: TKMStatusBarPanel; aText: string);
 begin
-  fFormMain.StatusBar1.Panels[Ord(aPanelIndex)].Text := aText;
+  {$IFNDEF USE_SDL2} fFormMain.StatusBar1.Panels[Ord(aPanelIndex)].Text := aText; {$ENDIF}
 end;
 
 
 procedure TKMMain.GameSpeedChange(aSpeed: Single);
 begin
+  {$IFNDEF USE_SDL2}
   // Set check state without trigger OnClick event handler for the CheckBox
   fFormMain.chkSuperSpeed.SetCheckedWithoutClick(aSpeed = DEBUG_SPEEDUP_SPEED);
+  {$ENDIF}
 end;
 
 
@@ -390,14 +438,14 @@ begin
       gGameApp.Game.IsPaused := True;
 
     //Ask the Player
-    {$IF DEFINED(MSWindows)}
+    {$IF DEFINED(MSWindows) AND NOT DEFINED(USE_SDL2)}
     //MessageBox works best in Windows (gets stuck under main form less)
     aCanClose := MessageBox( fFormMain.Handle,
                             PChar(gResTexts[TX_EXIT_WARN_MESSAGE]),
                             PChar(gResTexts[TX_EXIT_WARN_HEADER]),
                             MB_YESNO or MB_ICONWARNING or MB_SETFOREGROUND or MB_TASKMODAL
                            ) = IDYES;
-    {$ELSEIF DEFINED(Unix)}
+    {$ELSEIF DEFINED(Unix) OR DEFINED(USE_SDL2)}
     aCanClose := MessageDlg(gResTexts[TX_EXIT_WARN_MESSAGE], mtWarning, [mbYes, mbNo], 0) = mrYes;
     {$ELSE}
     {$ERROR Unsupported case. Please, implement the function}
@@ -455,12 +503,14 @@ begin
 end;
 
 
+{$IFNDEF USE_SDL2}
 //Apply the cursor restriction when alt-tabbing back
 procedure TKMMain.DoRestore(Sender: TObject);
 begin
   if Application.Active and (gMainSettings <> nil) then
     ApplyCursorRestriction; //Cursor restriction is lost when alt-tabbing out, so we need to apply it again
 end;
+{$ENDIF}
 
 
 procedure TKMMain.DoActivate(Sender: TObject);
@@ -470,6 +520,7 @@ begin
 end;
 
 
+{$IFNDEF USE_SDL2}
 procedure TKMMain.DoDeactivate(Sender: TObject);
 begin
   //Occurs during Toggle to fullscreen, should be ignored
@@ -484,6 +535,7 @@ begin
     Application.Minimize;
   end;
 end;
+{$ENDIF}
 
 
 procedure TKMMain.UpdateFPS(latestFrameTime: Cardinal);
@@ -676,13 +728,17 @@ begin
   end else
     fResolutions.Restore;
 
-  fFormLoading.Position := poScreenCenter;
+  {$IFNDEF USE_SDL2} fFormLoading.Position := poScreenCenter; {$ENDIF}
 
   // Will show windowed form and play videos
   // Should be made before GameApp creation, otherwise window position will not be set correctly
   // (its prbably because it will be overwritten, on gGameApp creation)
   if not gMainSettings.FullScreen then
-    fFormMain.ShowInWindow;
+    fFormMain.ShowInWindow
+  {$IFDEF USE_SDL2}
+  else
+    fFormMain.ShowFullscreen // There are no videos to wait for, so show the loading progress in fullscreen too
+  {$ENDIF};
 
   //It's required to re-init whole OpenGL related things when RC gets toggled fullscreen
   FreeThenNil(gGameApp); //Saves all settings into ini file in midst
@@ -696,8 +752,10 @@ begin
 
   // Will show fullscreen form and play videos
   // We need to start it after GameApp creation, since we need gResLocales to load proper video file by loaded locale
+  {$IFNDEF USE_SDL2}
   if gMainSettings.FullScreen then
     fFormMain.ShowFullscreen;
+  {$ENDIF}
 
   // Check if player has all permissions on game folder. Close the app if not
   // Check is done after gGameApp creating because we want to load texts first to show traslated error message
@@ -722,16 +780,22 @@ begin
   //Preload game resources while in menu to make 1st game start faster
   gGameApp.PreloadGameResources;
 
+  {$IFNDEF USE_SDL2}
   gGameApp.OnOptionsChange := fFormMain.ControlsRefill;
   fFormMain.OnControlsUpdated := gGameApp.DebugControlsUpdated;
+  {$ENDIF}
 
   gLog.AddTime('ToggleFullscreen');
+  {$IFNDEF USE_SDL2}
   gLog.AddTime('Form Width/Height: %dx%d', [fFormMain.Width, fFormMain.Height]);
+  {$ENDIF}
   gLog.AddTime('Panel Width/Height: %dx%d', [fFormMain.RenderArea.Width, fFormMain.RenderArea.Height]);
 
+  {$IFNDEF USE_SDL2}
   //Hide'n'show will make form go ontop of taskbar
   fFormMain.Hide;
   fFormMain.Show;
+  {$ENDIF}
 
   ForceResize; //Force everything to resize
 
@@ -809,6 +873,11 @@ end;
 
 //Can be invalid very breifly if you change resolutions (this is possible in Windowed mode)
 function TKMMain.GetScreenBounds(out aBounds: TRect): Boolean;
+{$IFDEF USE_SDL2}
+begin
+  Result := fFormMain.RenderArea.GetDisplayBounds(aBounds);
+end;
+{$ELSE}
 var
   I: Integer;
 begin
@@ -864,11 +933,12 @@ begin
                    {$IFDEF WDC} + sLineBreak + E.StackTrace {$ENDIF});
   end;
 end;
+{$ENDIF}
 
 
 function TKMMain.IsFormActive: Boolean;
 begin
-  Result := fFormMain.Active;
+  Result := {$IFDEF USE_SDL2} Application.Active {$ELSE} fFormMain.Active {$ENDIF};
 end;
 
 
@@ -933,11 +1003,13 @@ procedure TKMMain.ShowAbout;
 begin
   if Self = nil then Exit;
 
+  {$IFNDEF USE_SDL2}
   fFormLoading.Position := poScreenCenter;
   fFormLoading.Bar1.Position := 0;
   fFormLoading.Label1.Caption := '';
   fFormLoading.FormStyle := fsStayOnTop;
   fFormLoading.Show;
+  {$ENDIF}
 end;
 
 
@@ -949,7 +1021,7 @@ var
   rect: TRect;
 begin
   //This restriction is removed when alt-tabbing out, and added again when alt-tabbing back
-  {$IFDEF MSWindows}
+  {$IF DEFINED(MSWindows) AND NOT DEFINED(USE_SDL2)}
   if gMainSettings.FullScreen then
   begin
     rect := fFormMain.BoundsRect;

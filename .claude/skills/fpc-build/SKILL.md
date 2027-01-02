@@ -18,6 +18,16 @@ lazbuild KaM_Remake.lpi          # binary: ./KaM_Remake, units: lib/x86_64-linux
 - Run: `./KaM_Remake`. Without the original game data it shows an error dialog, and after OK prints `Exception: unit.dat can not be found, Knights and Merchants game data is missing in "<dir>"` to stderr and exits with code 1. Logs are written to `Logs/`, settings to `$HOME/My Games/`.
 - Data and writable files default to the binary's folder. Override with `--data-dir=` / `KAM_DATA_DIR` and `--user-dir=` / `KAM_USER_DIR`. In code use `GameDataDir`, `UserDataDir` or `GameAbsPath` (`KM_Defaults`), not `ExeDir`.
 
+## Linux x86_64 (SDL2, no LCL)
+```sh
+lazbuild --build-mode=SDL2 KaM_Remake.lpi   # binary: ./KaM_Remake_SDL2, units: lib/x86_64-linux-SDL2/
+```
+
+- Defines `USE_SDL2`. Entry point and main loop: `src/platform/KM_SDLMain.pas`, window and GL context: `KM_SDLWindow.pas`. The LCL mode stays the default, build both after touching shared code.
+- LCL widgets are not available. `src/platform/lcl/` has small stand-ins for `Forms`, `Controls`, `Dialogs`, `LCLIntf` etc. and is only on the search path of this mode. If shared code misses an identifier there, add it to the stand-in or put the code under `{$IFNDEF USE_SDL2}`.
+- Errors (e.g. missing game data) go to stderr and an SDL message box, exit code 1.
+- Test runs without windows on the desktop: `Xephyr :7 -screen 1280x900 &`, then `DISPLAY=:7 ./KaM_Remake_SDL2`. Fullscreen needs a window manager in there (e.g. `metacity`).
+
 ## Android
 Needs an FPC cross-compiler for aarch64-android plus the NDK (`$ANDROID_NDK_HOME`). Commands come with phase 3.
 
